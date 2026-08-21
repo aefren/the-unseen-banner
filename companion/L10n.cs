@@ -1001,6 +1001,57 @@ namespace TheUnseenBanner.Companion
             ["world.region.southwest"] = "Southwest of {0}.",
             ["world.region.west"] = "West of {0}.",
             ["world.region.northwest"] = "Northwest of {0}.",
+            // Region list (Shift+Z). Z answers where the company stands inside one named
+            // area; this list answers which areas it knows at all, how much of each it has
+            // walked, and what it found there. The percentage is the only fog-of-war signal
+            // the mod has: a sighted player reads it off the map at a glance and a blind one
+            // had no equivalent at all. The counts are of places already known — the same
+            // set B would list — so the percentage is also what says how much those counts
+            // still leave unseen.
+            ["world.regions.screen"] = "{0}: {1}. Use Up and Down to review; Page Up and Page Down switch between land and sea; V lists the places known in the focused region, and Enter opens the same list. Press Shift plus Z to close.",
+            ["world.regions.section.land"] = "Regions explored",
+            ["world.regions.section.sea"] = "Seas explored",
+            ["world.regions.none"] = "{0}: none. Page Up and Page Down switch between land and sea. Press Shift plus Z to close.",
+            ["world.regions.closed"] = "Region list closed.",
+            ["world.regions.unavailable"] = "Regions cannot be listed right now.",
+            // Where the company stands inside the region it is in, so the row it is
+            // standing on says everything plain Z would have said.
+            ["world.regions.here"] = "You are here.",
+            ["world.regions.here.sector"] = "You are here, {0}.",
+            ["world.regions.sector.center"] = "at its centre",
+            ["world.regions.sector.north"] = "in its north",
+            ["world.regions.sector.northeast"] = "in its northeast",
+            ["world.regions.sector.east"] = "in its east",
+            ["world.regions.sector.southeast"] = "in its southeast",
+            ["world.regions.sector.south"] = "in its south",
+            ["world.regions.sector.southwest"] = "in its southwest",
+            ["world.regions.sector.west"] = "in its west",
+            ["world.regions.sector.northwest"] = "in its northwest",
+            // The eight-way bearing to the centre of mass of what is still dark. Bare
+            // direction words, because the templates around them supply the preposition.
+            ["world.regions.compass.north"] = "north",
+            ["world.regions.compass.northeast"] = "northeast",
+            ["world.regions.compass.east"] = "east",
+            ["world.regions.compass.southeast"] = "southeast",
+            ["world.regions.compass.south"] = "south",
+            ["world.regions.compass.southwest"] = "southwest",
+            ["world.regions.compass.west"] = "west",
+            ["world.regions.compass.northwest"] = "northwest",
+            ["world.regions.settlements.one"] = "1 settlement",
+            ["world.regions.settlements"] = "{0} settlements",
+            ["world.regions.locations.one"] = "1 location",
+            ["world.regions.locations"] = "{0} locations",
+            ["world.regions.places"] = "{0} known.",
+            ["world.regions.places.none"] = "Nothing known there yet.",
+            ["world.regions.explored"] = "{0} percent explored.",
+            ["world.regions.explored.frontier"] = "{0} percent explored, unexplored ground to the {1}.",
+            ["world.regions.explored.all"] = "Fully explored.",
+            // The places of one region as their own sub-list. Unlike a B category this
+            // mixes settlements and locations, so each row names its kind again.
+            ["world.regions.detail.screen"] = "{0}. {1} region, {2}. Use Up and Down to review; Enter travels to the selected place; V returns to the region list.",
+            ["world.regions.detail.places.one"] = "1 place known",
+            ["world.regions.detail.places"] = "{0} places known",
+            ["world.regions.detail.empty"] = "Nothing known in {0} yet.",
             // Roads and rivers (phase 4.8). The map's two travel-speed modifiers — a road
             // moves the company at 1.5x and a river at 0.75x, both applied to its speed by
             // the game itself — and neither of them changes the tile's terrain type, so no
@@ -1348,6 +1399,7 @@ namespace TheUnseenBanner.Companion
             ["help.context.world"] = "World map",
             ["help.context.world.explorer"] = "Map explorer",
             ["help.context.world.survey"] = "Survey list",
+            ["help.context.world.regions"] = "Regions",
             ["help.context.world.status"] = "Company status",
             ["help.context.world.sheet"] = "Character screen",
             ["help.context.world.town"] = "Settlement",
@@ -1410,6 +1462,7 @@ namespace TheUnseenBanner.Companion
             ["help.world.brake"] = "Space stops the company and pauses the game.",
             ["help.world.enter"] = "Enter enters the place you are standing on, or engages a party at contact range.",
             ["help.world.region"] = "Z reads your company's position within the current named region.",
+            ["help.world.regions"] = "Shift plus Z lists the regions you have explored, what you know in each, and how much of each is still unmapped.",
             ["help.world.places"] = "B lists the settlements and locations you know of.",
             ["help.world.parties"] = "Shift plus B lists the parties in sight.",
             ["help.world.tracks"] = "Shift plus F counts the visible tracks in each direction.",
@@ -1435,6 +1488,11 @@ namespace TheUnseenBanner.Companion
             ["help.world.survey.activate"] = "Enter travels to the focused place, or chases the focused party.",
             ["help.world.survey.pages"] = "Page Down and Page Up switch between settlements and locations.",
             ["help.world.survey.close"] = "B closes the list.",
+            ["help.world.regions.move"] = "Up, Down, Home and End walk the regions, nearest first.",
+            ["help.world.regions.sections"] = "Page Down and Page Up switch between land and sea.",
+            ["help.world.regions.details"] = "V lists the settlements and locations you know in the focused region; V again goes back.",
+            ["help.world.regions.activate"] = "Enter opens that same list, and Enter on one of its places travels there.",
+            ["help.world.regions.close"] = "Shift plus Z closes the list.",
             ["help.world.status.move"] = "Up, Down, Home and End walk the facts.",
             ["help.world.status.sections"] = "Page Down and Page Up switch between company status and wounded brothers.",
             ["help.world.status.ambition"] = "Enter on the ambition row abandons it, when the game allows it.",

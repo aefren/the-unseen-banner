@@ -3790,19 +3790,24 @@
 	// The 2:1 dominance threshold is the same coarse eight-way compass used by the
 	// previous accessibility projects: a mostly horizontal offset is east/west, a
 	// mostly vertical one north/south, and the space between them is diagonal.
+	// Kept on raw offsets rather than on two tiles because the region list words the
+	// bearing to a centre of mass, which is no tile at all; direction() below is this
+	// same answer for the pair of tiles Z asks about.
+	function compass(_dx, _dy)
+	{
+		local horizontal = ::Math.abs(_dx);
+		local vertical = ::Math.abs(_dy);
+
+		if (horizontal > vertical * 2.0) return _dx > 0.0 ? "east" : "west";
+		if (vertical > horizontal * 2.0) return _dy > 0.0 ? "north" : "south";
+		if (_dx > 0.0) return _dy > 0.0 ? "northeast" : "southeast";
+		return _dy > 0.0 ? "northwest" : "southwest";
+	},
 	function direction(_tile, _center)
 	{
 		if (_tile.isSameTileAs(_center)) return "center";
 
-		local dx = _tile.Pos.X - _center.Pos.X;
-		local dy = _tile.Pos.Y - _center.Pos.Y;
-		local horizontal = ::Math.abs(dx);
-		local vertical = ::Math.abs(dy);
-
-		if (horizontal > vertical * 2.0) return dx > 0.0 ? "east" : "west";
-		if (vertical > horizontal * 2.0) return dy > 0.0 ? "north" : "south";
-		if (dx > 0.0) return dy > 0.0 ? "northeast" : "southeast";
-		return dy > 0.0 ? "northwest" : "southwest";
+		return this.compass(_tile.Pos.X - _center.Pos.X, _tile.Pos.Y - _center.Pos.Y);
 	},
 	// One source of truth for Z, automatic travel cues and the place rows in B.
 	// Region is the tile's generated area; direction is the tile's sector around
@@ -3849,6 +3854,519 @@
 
 		::UnseenBanner.sendMessage("interrupt", region.name,
 			"world.region." + region.direction);
+	}
+};
+
+// Regions as a navigable list (Shift+Z). Plain Z answers "where does the company stand
+// inside this named area"; Shift+Z asks the same question one level up — which areas the
+// company knows at all, how much of each it has actually walked, and what it found
+// there. The B survey and the map explorer both work outwards from the company; nothing
+// worked inwards from the map, and nothing at all reported fog of war, which is the one
+// thing a sighted player reads off the map at a glance.
+//
+// Everything on a row is computed here, not read off the region:
+//   - region.Discovered is dead weight. Only the discover-location and big-game-hunt
+//     contracts ever recompute it (world_state.updateRegionDiscovery), so on a campaign
+//     that never took one it is still the 0.0 the generator left. It is also serialized,
+//     which is why the sweep below deliberately does NOT write it back: our arithmetic
+//     has no business inside the player's save file.
+//   - region.Size is no denominator either. It is the generation-time tile count, taken
+//     before the generator's last pass hands every stray non-ocean tile to its nearest
+//     region, so it is smaller than the real membership and would report percentages
+//     above 100. The honest denominator is what getAllTilesOfRegion answers today.
+//
+// Fog of war (roadmap 4.2, the same rule B applies): getRegions() answers for the whole
+// generated map, so a region without a single explored tile is not listed at all —
+// otherwise this would be a map dump, the very thing the survey refuses to be. The place
+// counts are of what the player already knows, exactly what B would list, and the
+// percentage is what tells him how much of the area those counts still leave unseen.
+::UnseenBanner.WorldRegions <- {
+	m = {
+		Items = null,
+		ItemIndex = 0,
+		Active = false,
+		Section = "land",
+		// Shift+Z press latch: the engine auto-repeats a held key as a stream of fresh
+		// presses and this one toggles, so without it holding Shift+Z would open and
+		// close the list over and over. Cleared by its own release.
+		Held = false,
+		// Detail mode: V has drilled into the focused region and Detail holds its known
+		// places as their own navigable sub-list. The region list and its index are kept
+		// underneath, so V again restores exactly where the player was.
+		Detail = null,
+		DetailIndex = 0,
+		// Region index -> the engine's tile array for it. Membership never changes during
+		// a campaign, only the fog flag on each tile, so the native call is paid once per
+		// region and every open re-reads the flags. Dropped by resetWorld: loading another
+		// campaign in the same session would otherwise sweep the previous map's tiles.
+		TileCache = {}
+	},
+	Key = 36,          // z, held with Shift; plain Z keeps the one-tile region readout
+	InspectKey = 32,   // v -> the region's known places as a sub-list
+	InteractKey = 39,  // enter -> open that sub-list, or travel to the place inside it
+	MoveKeys = {
+		[49] = "up",
+		[51] = "down",
+		[45] = "home",
+		[44] = "end"
+	},
+	// Land and sea are two categories of one list rather than one mixed list. Ocean
+	// regions are named regions like any other (Const.Strings.TerrainRegionNames carries
+	// 26 sea names) and they hold no settlement and no location, so mixed in they would
+	// be rows to walk past on the way to the useful ones. The same two page keys that
+	// cycle B's categories cycle these, each in its own direction.
+	Sections = ["land", "sea"],
+	SectionKeys = {
+		[46] = -1,
+		[47] = 1
+	},
+	function isActive()
+	{
+		return this.m.Active;
+	},
+	function isToggleHeld()
+	{
+		return this.m.Held;
+	},
+	function inDetail()
+	{
+		return this.m.Detail != null;
+	},
+	function handles(_code)
+	{
+		if (!this.m.Active) return false;
+		return _code == this.InspectKey || _code == this.InteractKey
+			|| (_code in this.MoveKeys) || (_code in this.SectionKeys);
+	},
+	// Movement acts on the press, so a held key sweeps the list at KeyGate's cadence; V
+	// and Enter stay on the release, because both change what is on screen and their
+	// press must never leak into the surface they just opened.
+	function handlesOnPress(_code)
+	{
+		return this.m.Active
+			&& ((_code in this.MoveKeys) || (_code in this.SectionKeys));
+	},
+	// Closes the list. Deliberately keeps the tile cache: this runs from every other map
+	// key as part of the mutual exclusion between readouts, and re-fetching every
+	// region's tiles on each of those would pay the expensive half of the work again.
+	function reset()
+	{
+		this.m.Items = null;
+		this.m.ItemIndex = 0;
+		this.m.Active = false;
+		this.m.Section = "land";
+		this.m.Held = false;
+		this.m.Detail = null;
+		this.m.DetailIndex = 0;
+	},
+	// Entering or leaving a world: drop the cached tiles along with the list, since the
+	// next campaign's regions carry the same indices over an entirely different map.
+	function resetWorld()
+	{
+		this.reset();
+		this.m.TileCache = {};
+	},
+	function item(_cat, _texto = "", _valor = "", _detalle = "", _entity = null, _places = null)
+	{
+		return { cat = _cat, texto = _texto, valor = _valor, detalle = _detalle,
+			entity = _entity, places = _places };
+	},
+	// The tiles belonging to a region, keyed by the index the tiles themselves carry in
+	// their Region field.
+	//
+	// That index is the region's ARRAY POSITION plus one, and nothing else: the generator
+	// stamps t.Region = finalRegions.len() on every tile of a region the moment it pushes
+	// it (worldmap_generator), and world_state.getRegion answers m.Regions[_r - 1] from
+	// the same numbering. Vanilla's own updateRegionDiscovery instead reads the index off
+	// region.Center, which is NOT reliable and is what broke the first cut of this list:
+	// Center is only the tile the printed label hangs on, chosen by findNextTileOfType
+	// within nine tiles of the centroid, so it can easily belong to a neighbouring region
+	// of the same terrain. Every row then swept another region's ground — wrong
+	// percentages, wrong distances, and the company's own region dropped from the list
+	// because the tiles fetched under its name had never been explored.
+	function regionTiles(_index)
+	{
+		if (_index in this.m.TileCache) return this.m.TileCache[_index];
+		local tiles = ::World.getAllTilesOfRegion(_index);
+		if (tiles == null) tiles = [];
+		this.m.TileCache[_index] <- tiles;
+		return tiles;
+	},
+	// One pass per region answering everything a row needs: how much of it has been
+	// explored, the nearest ground in it the company has actually seen, and where the
+	// unexplored bulk lies. The percentage alone would need this walk anyway, so the
+	// other three facts ride along for nothing.
+	function survey(_tiles, _origin)
+	{
+		local out = { total = _tiles.len(), discovered = 0, nearest = null, frontier = "" };
+		if (out.total == 0) return out;
+
+		local bestSq = 0.0;
+		local darkX = 0.0;
+		local darkY = 0.0;
+		local dark = 0;
+
+		foreach( t in _tiles )
+		{
+			if (!t.IsDiscovered)
+			{
+				darkX += t.Pos.X;
+				darkY += t.Pos.Y;
+				dark += 1;
+				continue;
+			}
+
+			out.discovered += 1;
+			// Squared world distance rather than the hex distance: this runs on every
+			// tile of every listed region, while the exact hex distance and bearing are
+			// only ever wanted for the one tile that wins.
+			local dx = t.Pos.X - _origin.X;
+			local dy = t.Pos.Y - _origin.Y;
+			local sq = dx * dx + dy * dy;
+			if (out.nearest == null || sq < bestSq)
+			{
+				bestSq = sq;
+				out.nearest = t;
+			}
+		}
+
+		// The bearing points at the centre of mass of what is still dark, not at the
+		// nearest dark hex: a single unlit hole inside explored ground would otherwise
+		// send the company back the way it came.
+		if (dark > 0 && out.discovered > 0)
+		{
+			out.frontier = ::UnseenBanner.WorldRegion.compass(
+				darkX / dark - _origin.X, darkY / dark - _origin.Y);
+		}
+		return out;
+	},
+	function bucketOf(_byRegion, _index)
+	{
+		if (!(_index in _byRegion))
+		{
+			_byRegion[_index] <- { settlements = [], locations = [] };
+		}
+		return _byRegion[_index];
+	},
+	// Known settlements and locations bucketed by the region their tile belongs to, in
+	// one pass over each manager list per open rather than one pass per row. The filters
+	// are the B survey's own (per-entity discovery, active locations, no attached
+	// scenery), so a region can never count a place the player could not already list
+	// with B. Attached locations are left out entirely: there are dozens around every
+	// settlement, and a count they dominate stops meaning anything.
+	function collectPlaces()
+	{
+		local byRegion = {};
+
+		foreach( s in ::World.EntityManager.getSettlements() )
+		{
+			if (s == null || !s.isAlive() || s.getTile() == null) continue;
+			if (!s.isDiscovered()) continue;
+			local index = s.getTile().Region;
+			if (index <= 0) continue;
+			this.bucketOf(byRegion, index).settlements.push(s);
+		}
+
+		foreach( l in ::World.EntityManager.getLocations() )
+		{
+			if (l == null || !l.isAlive() || !l.isActive() || l.getTile() == null) continue;
+			if (::UnseenBanner.isLandmark(l)) continue;
+			if (!l.isDiscovered()) continue;
+			local index = l.getTile().Region;
+			if (index <= 0) continue;
+			this.bucketOf(byRegion, index).locations.push(l);
+		}
+
+		return byRegion;
+	},
+	// Step through Sections, wrapping both ways. Squirrel's % keeps the sign of the
+	// dividend, hence the double modulo for the backwards step.
+	function nextSection(_step)
+	{
+		local at = 0;
+		foreach( i, s in this.Sections )
+		{
+			if (s == this.m.Section)
+			{
+				at = i;
+				break;
+			}
+		}
+		local n = this.Sections.len();
+		return this.Sections[((at + _step) % n + n) % n];
+	},
+	function openList(_section, _state)
+	{
+		local state = _state != null ? _state : ::World.State;
+		local player = state.getPlayer();
+		local playerTile = player != null ? player.getTile() : null;
+		if (playerTile == null)
+		{
+			this.reset();
+			::UnseenBanner.sendMessage("interrupt", "", "world.regions.unavailable");
+			return;
+		}
+
+		local origin = player.getPos();
+		local byRegion = this.collectPlaces();
+		local wantSea = _section == "sea";
+		local records = [];
+
+		foreach( i, r in state.getRegions() )
+		{
+			if (r == null || r.Name == "" || r.Center == null) continue;
+			// Array position plus one is the index the tiles carry; see regionTiles.
+			local index = i + 1;
+			local sea = r.Type == ::Const.World.TerrainType.Ocean;
+			if (sea != wantSea) continue;
+
+			local swept = this.survey(this.regionTiles(index), origin);
+			if (swept.discovered == 0) continue;
+
+			local here = playerTile.Region == index;
+			local dist = 0;
+			local dir = -1;
+			if (!here && swept.nearest != null)
+			{
+				dist = playerTile.getDistanceTo(swept.nearest);
+				dir = dist > 0 ? playerTile.getDirectionTo(swept.nearest) : -1;
+			}
+
+			// The sector the company stands in around the printed name, so the row it is
+			// standing in says everything plain Z would have said.
+			local sector = "";
+			if (here)
+			{
+				local info = ::UnseenBanner.WorldRegion.info(state, playerTile);
+				if (info != null) sector = info.direction;
+			}
+
+			// Truncated, and floored at one: a region listed at all has ground the
+			// company has seen, and "0 percent explored" would read as a contradiction.
+			local percent = (100.0 * swept.discovered / swept.total).tointeger();
+			if (percent < 1) percent = 1;
+			if (percent > 100) percent = 100;
+
+			local places = (index in byRegion)
+				? byRegion[index]
+				: { settlements = [], locations = [] };
+
+			records.push({
+				name = r.Name,
+				type = r.Type,
+				here = here,
+				dist = dist,
+				dir = dir,
+				sector = sector,
+				percent = percent,
+				frontier = percent >= 100 ? "" : swept.frontier,
+				places = places
+			});
+		}
+
+		records.sort(function ( _a, _b )
+		{
+			if (_a.here != _b.here) return _a.here ? -1 : 1;
+			if (_a.dist > _b.dist) return 1;
+			if (_a.dist < _b.dist) return -1;
+			return 0;
+		});
+
+		local items = [];
+		items.push(this.item("world.regions.screen", "", _section, "" + records.len()));
+		foreach( r in records )
+		{
+			items.push(this.item("world.regions.item", r.name, "" + r.type,
+				(r.here ? "1" : "0") + "|" + r.dist + "|" + r.dir + "|" + r.sector
+					+ "|" + r.places.settlements.len() + "|" + r.places.locations.len()
+					+ "|" + r.percent + "|" + r.frontier,
+				null, r.places));
+		}
+
+		this.m.Items = items;
+		this.m.ItemIndex = 0;
+		this.m.Active = true;
+		this.m.Section = _section;
+		this.m.Detail = null;
+		this.m.DetailIndex = 0;
+		this.announceItem();
+	},
+	function onTogglePress(_state)
+	{
+		if (this.m.Held) return;
+
+		if (this.m.Active)
+		{
+			this.close(true);
+			this.m.Held = true;
+			return;
+		}
+
+		this.reset();
+		this.m.Held = true; // reset() clears the latch this very press owns
+		this.openList("land", _state);
+	},
+	function consumeToggleRelease()
+	{
+		if (!this.m.Held) return false;
+		this.m.Held = false;
+		return true;
+	},
+	function close(_announce = false)
+	{
+		this.reset();
+		if (_announce) ::UnseenBanner.sendMessage("interrupt", "", "world.regions.closed");
+	},
+	function onKey(_code, _state = null)
+	{
+		if (!this.m.Active) return;
+
+		// The page keys cycle land and sea. Switching also leaves any open detail, so the
+		// new category header is always the first thing said.
+		if (_code in this.SectionKeys)
+		{
+			this.openList(this.nextSection(this.SectionKeys[_code]), _state);
+			return;
+		}
+
+		if (_code == this.InspectKey)
+		{
+			if (this.inDetail()) this.exitDetail();
+			else this.inspect(_state);
+			return;
+		}
+
+		// Enter on a region row opens exactly what V opens, so the key is never dead on
+		// this list; inside the detail it acts on the place, through the same funnel the
+		// B survey uses. A successful order closes the list so map input is immediately
+		// available again.
+		if (_code == this.InteractKey)
+		{
+			if (!this.inDetail())
+			{
+				this.inspect(_state);
+				return;
+			}
+
+			local it = this.m.Detail[this.m.DetailIndex];
+			if (it.entity == null)
+			{
+				::UnseenBanner.sendMessage("interrupt", "", "world.interact.none");
+				return;
+			}
+			local state = _state != null ? _state : ::World.State;
+			if (::UnseenBanner.WorldEnter.tryInteract(state, it.entity))
+			{
+				this.reset();
+			}
+			return;
+		}
+
+		if (!(_code in this.MoveKeys)) return;
+
+		local items = this.inDetail() ? this.m.Detail : this.m.Items;
+		if (items == null || items.len() == 0) return;
+		local idx = this.inDetail() ? this.m.DetailIndex : this.m.ItemIndex;
+
+		local dir = this.MoveKeys[_code];
+		if (dir == "up") idx -= 1;
+		else if (dir == "down") idx += 1;
+		else if (dir == "home") idx = 0;
+		else idx = items.len() - 1;
+
+		if (idx < 0) idx = 0;
+		if (idx >= items.len()) idx = items.len() - 1;
+
+		if (this.inDetail()) this.m.DetailIndex = idx;
+		else this.m.ItemIndex = idx;
+		this.announceItem();
+	},
+	// Drill into the focused region: its known settlements and locations as their own
+	// navigable sub-list, nearest first, with Enter on any of them travelling there. A
+	// region whose ground has been crossed without finding anything says so instead of
+	// opening an empty window the player then has to close.
+	function inspect(_state)
+	{
+		local it = this.m.Items[this.m.ItemIndex];
+		if (it.places == null)
+		{
+			::UnseenBanner.sendMessage("interrupt", "", "world.inspect.none");
+			return;
+		}
+
+		local state = _state != null ? _state : ::World.State;
+		local player = state.getPlayer();
+		local playerTile = player != null ? player.getTile() : null;
+		local rows = this.buildDetail(it, playerTile);
+		if (rows.len() == 0)
+		{
+			::UnseenBanner.sendMessage("interrupt", it.texto, "world.regions.detail.empty");
+			return;
+		}
+
+		this.m.Detail = rows;
+		this.m.DetailIndex = 0;
+		this.announceItem();
+	},
+	function exitDetail()
+	{
+		this.m.Detail = null;
+		this.m.DetailIndex = 0;
+		this.announceItem(); // re-announce the region row we drilled from
+	},
+	// Rows carry the full "Settlement, name" / "Location, name" wording rather than the
+	// shortened form B uses inside a single-kind category: this sub-list mixes the two,
+	// so the kind is part of the identity again.
+	function buildDetail(_row, _playerTile)
+	{
+		local rows = [];
+		local scored = [];
+
+		foreach( s in _row.places.settlements )
+		{
+			if (s == null || !s.isAlive() || s.getTile() == null) continue;
+			scored.push({ e = s, kind = "settlement", d = _playerTile != null
+				? _playerTile.getDistanceTo(s.getTile()) : 0 });
+		}
+		foreach( l in _row.places.locations )
+		{
+			if (l == null || !l.isAlive() || l.getTile() == null) continue;
+			scored.push({ e = l, kind = "location", d = _playerTile != null
+				? _playerTile.getDistanceTo(l.getTile()) : 0 });
+		}
+		if (scored.len() == 0) return rows;
+
+		::UnseenBanner.WorldSurvey.sortByDistance(scored);
+
+		rows.push(this.item("world.regions.detail.screen", _row.texto, _row.valor,
+			"" + scored.len()));
+		foreach( r in scored )
+		{
+			// The owning faction is the banner the map hangs on a settlement, and only
+			// settlements carry one. No `in` guard on getOwner: Squirrel's `in` does not
+			// follow an instance's class delegate and answers false for a method that
+			// resolves fine, so the kind is the guard.
+			local faction = "";
+			if (r.kind == "settlement")
+			{
+				local owner = r.e.getOwner();
+				if (owner != null) faction = owner.getName();
+			}
+			local pos = _playerTile != null
+				? ::UnseenBanner.WorldSurvey.posDetail(_playerTile, r.e.getTile())
+				: "0|-1";
+			rows.push(this.item("world.regions.detail.item", r.e.getName(), r.kind,
+				pos + "|" + faction, r.e));
+		}
+		return rows;
+	},
+	function announceItem()
+	{
+		local items = this.inDetail() ? this.m.Detail : this.m.Items;
+		if (items == null || items.len() == 0) return;
+		local idx = this.inDetail() ? this.m.DetailIndex : this.m.ItemIndex;
+		local it = items[idx];
+		::UnseenBanner.sendMessage("interrupt", it.texto, it.cat, it.valor, it.detalle);
 	}
 };
 
@@ -12255,6 +12773,7 @@
 			|| this.m.Items.len() == 0) return;
 		::UnseenBanner.WorldStatus.reset();
 		::UnseenBanner.WorldSurvey.reset();
+		::UnseenBanner.WorldRegions.reset();
 		::UnseenBanner.WorldMove.reset();
 		this.m.ItemIndex = 0;
 		this.m.Active = true;
@@ -12715,11 +13234,12 @@
 		["combat.inspect"] = ["move", "details", "close"],
 		["combat.ground"] = ["move", "take", "close"],
 		["combat.result"] = ["move", "activate", "details", "lootall", "repeat"],
-		["world"] = ["move", "march", "brake", "enter", "region", "places", "parties",
+		["world"] = ["move", "march", "brake", "enter", "region", "regions", "places", "parties",
 			"tracks", "roads", "status", "explorer", "camp", "campdetails", "sheet", "obituary",
 			"relations", "retinue", "menu"],
 		["world.explorer"] = ["move", "recenter", "bearing", "region", "list", "travel", "leave"],
 		["world.survey"] = ["move", "details", "activate", "pages", "close"],
+		["world.regions"] = ["move", "sections", "details", "activate", "close"],
 		["world.status"] = ["move", "sections", "ambition", "contract", "close"],
 		["world.sheet"] = ["sections", "move", "details", "actions", "switch", "close"],
 		["world.town"] = ["move", "activate", "situations", "leave"],
@@ -13193,6 +13713,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		return "world.town";
 	}
 	if (::UnseenBanner.WorldCursor.isActive()) return "world.explorer";
+	if (::UnseenBanner.WorldRegions.isActive()) return "world.regions";
 	if (::UnseenBanner.WorldSurvey.isActive()) return "world.survey";
 	if (::UnseenBanner.WorldStatus.isActive()) return "world.status";
 	return "world";
@@ -13894,6 +14415,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		::UnseenBanner.WorldClock.reset();
 		::UnseenBanner.ContractObjectives.reset();
 		::UnseenBanner.WorldSurvey.reset();
+		::UnseenBanner.WorldRegions.resetWorld();
 		::UnseenBanner.WorldDiscovery.reset();
 		::UnseenBanner.WorldBattle.reset();
 		::UnseenBanner.WorldCamp.reset();
@@ -13921,6 +14443,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		::UnseenBanner.WorldClock.reset();
 		::UnseenBanner.ContractObjectives.reset();
 		::UnseenBanner.WorldSurvey.reset();
+		::UnseenBanner.WorldRegions.resetWorld();
 		::UnseenBanner.WorldDiscovery.reset();
 		::UnseenBanner.WorldBattle.reset();
 		::UnseenBanner.WorldCamp.reset();
@@ -13948,6 +14471,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		::UnseenBanner.WorldClock.reset();
 		::UnseenBanner.ContractObjectives.reset();
 		::UnseenBanner.WorldSurvey.reset();
+		::UnseenBanner.WorldRegions.resetWorld();
 		::UnseenBanner.WorldDiscovery.reset();
 		::UnseenBanner.WorldBattle.reset();
 		::UnseenBanner.WorldCamp.reset();
@@ -14164,6 +14688,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		{
 			::UnseenBanner.WorldStatus.reset();
 			::UnseenBanner.WorldSurvey.reset();
+			::UnseenBanner.WorldRegions.reset();
 
 			if (_key.getState() == 0 && _key.getKey() in ::UnseenBanner.KeyCodes)
 			{
@@ -14223,6 +14748,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		{
 			::UnseenBanner.WorldStatus.reset();
 			::UnseenBanner.WorldSurvey.reset();
+			::UnseenBanner.WorldRegions.reset();
 		}
 
 		if (_key.getState() == 0
@@ -14627,16 +15153,61 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 			&& (this.m.CampfireScreen == null || !this.m.CampfireScreen.isVisible());
 
 		// Z asks where the company is inside its named region; with the map explorer
-		// active it asks the same question of the cursor tile. Act on the first press
-		// and latch until release, so holding the native camera-pan key cannot repeat
-		// the announcement or move the camera underneath it.
+		// active it asks the same question of the cursor tile. Shift+Z asks it one level
+		// up and opens the list of every region the company has explored. Both act on the
+		// first press and latch until release, so holding the native camera-pan key
+		// cannot repeat them or move the camera underneath them. The modifier is read on
+		// the press, which is the same event that acts, so releasing Shift first can
+		// never turn a Shift+Z into a plain Z the way it could with a release-driven key.
 		if (code == ::UnseenBanner.WorldRegion.Key
-			&& (mapFree || ::UnseenBanner.WorldRegion.m.Held))
+			&& (mapFree || ::UnseenBanner.WorldRegion.m.Held
+				|| ::UnseenBanner.WorldRegions.isToggleHeld()))
 		{
 			if (_key.getState() == 1 && mapFree)
-				::UnseenBanner.WorldRegion.onPress(this);
+			{
+				if ((_key.getModifier() & 1) != 0)
+				{
+					// Not WorldRegions.reset(): this key toggles, and clearing the list
+					// here would leave onTogglePress reopening what the player just asked
+					// to close.
+					::UnseenBanner.WorldStatus.reset();
+					::UnseenBanner.WorldSurvey.reset();
+					::UnseenBanner.WorldCursor.closeList();
+					::UnseenBanner.WorldRegions.onTogglePress(this);
+				}
+				else
+				{
+					::UnseenBanner.WorldRegion.onPress(this);
+				}
+			}
 			else if (_key.getState() == 0)
+			{
 				::UnseenBanner.WorldRegion.consumeRelease();
+				::UnseenBanner.WorldRegions.consumeToggleRelease();
+			}
+			return true;
+		}
+
+		// While the region list is up it owns Up/Down/Home/End, the page keys, V and
+		// Enter. It is claimed here, ahead of the other three readouts, because opening it
+		// closed them: the four are mutually exclusive so navigation always has a single
+		// owner, and being first means the map cursor cannot take V or Enter from under
+		// it. Movement repeats at KeyGate's cadence; V and Enter stay release-driven.
+		if (mapFree && ::UnseenBanner.WorldRegions.handles(code))
+		{
+			local onPress = ::UnseenBanner.WorldRegions.handlesOnPress(code);
+			if (_key.getState() == 1 && onPress)
+			{
+				if (::UnseenBanner.KeyGate.shouldFire(code, this.Time.getRealTimeF()))
+				{
+					::UnseenBanner.WorldRegions.onKey(code, this);
+				}
+			}
+			else if (_key.getState() == 0)
+			{
+				if (onPress) ::UnseenBanner.KeyGate.release(code);
+				else ::UnseenBanner.WorldRegions.onKey(code, this);
+			}
 			return true;
 		}
 
@@ -14651,6 +15222,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 			{
 				::UnseenBanner.WorldStatus.reset();
 				::UnseenBanner.WorldSurvey.reset();
+				::UnseenBanner.WorldRegions.reset();
 				::UnseenBanner.WorldCamp.onDetailsPress(this);
 				return true;
 			}
@@ -14663,6 +15235,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 			{
 				::UnseenBanner.WorldStatus.reset();
 				::UnseenBanner.WorldSurvey.reset();
+				::UnseenBanner.WorldRegions.reset();
 				::UnseenBanner.WorldCamp.announceDetails(this);
 				return true;
 			}
@@ -14670,6 +15243,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 			{
 				::UnseenBanner.WorldStatus.reset();
 				::UnseenBanner.WorldSurvey.reset();
+				::UnseenBanner.WorldRegions.reset();
 				::UnseenBanner.WorldCamp.announceUnavailable();
 				return true;
 			}
@@ -14686,6 +15260,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 			{
 				::UnseenBanner.WorldStatus.reset();
 				::UnseenBanner.WorldSurvey.reset();
+				::UnseenBanner.WorldRegions.reset();
 				::UnseenBanner.WorldCursor.closeList();
 				::UnseenBanner.WorldTracks.onPress(this);
 				return true;
@@ -14700,6 +15275,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 				// Defensive fallback for wrappers that deliver only the native keyup.
 				::UnseenBanner.WorldStatus.reset();
 				::UnseenBanner.WorldSurvey.reset();
+				::UnseenBanner.WorldRegions.reset();
 				::UnseenBanner.WorldCursor.closeList();
 				::UnseenBanner.WorldTracks.announce(this);
 				return true;
@@ -14717,6 +15293,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 			{
 				::UnseenBanner.WorldStatus.reset();
 				::UnseenBanner.WorldSurvey.reset();
+				::UnseenBanner.WorldRegions.reset();
 				::UnseenBanner.WorldCursor.closeList();
 				::UnseenBanner.WorldRoads.onPress(this);
 				return true;
@@ -14731,6 +15308,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 				// Defensive fallback for wrappers that deliver only the native keyup.
 				::UnseenBanner.WorldStatus.reset();
 				::UnseenBanner.WorldSurvey.reset();
+				::UnseenBanner.WorldRegions.reset();
 				::UnseenBanner.WorldCursor.closeList();
 				::UnseenBanner.WorldRoads.announce(this);
 				return true;
@@ -14757,7 +15335,8 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		if (mapFree && ::UnseenBanner.WorldCursor.handles(code)
 			&& (!cursorShared
 				|| (!::UnseenBanner.WorldSurvey.isActive()
-					&& !::UnseenBanner.WorldStatus.isActive())))
+					&& !::UnseenBanner.WorldStatus.isActive()
+					&& !::UnseenBanner.WorldRegions.isActive())))
 		{
 			if (_key.getState() == 1)
 			{
@@ -14765,6 +15344,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 				{
 					::UnseenBanner.WorldStatus.reset();
 					::UnseenBanner.WorldSurvey.reset();
+					::UnseenBanner.WorldRegions.reset();
 					::UnseenBanner.WorldCursor.onKey(code,
 						(_key.getModifier() & 1) != 0, this);
 				}
@@ -14781,6 +15361,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 			if (_key.getState() == 0)
 			{
 				::UnseenBanner.WorldSurvey.reset();
+				::UnseenBanner.WorldRegions.reset();
 				::UnseenBanner.WorldCursor.closeList();
 				::UnseenBanner.WorldStatus.onKey(code);
 			}
@@ -14805,6 +15386,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 				if (parties != null && mapFree)
 				{
 					::UnseenBanner.WorldStatus.reset();
+					::UnseenBanner.WorldRegions.reset();
 					::UnseenBanner.WorldCursor.closeList();
 					::UnseenBanner.WorldSurvey.toggle(parties);
 				}
@@ -14851,6 +15433,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 			{
 				::UnseenBanner.WorldStatus.reset();
 				::UnseenBanner.WorldSurvey.reset();
+				::UnseenBanner.WorldRegions.reset();
 				// Only reachable with the explorer off (its cursor owns these keys while it
 				// is on), and then the open tile list describes a tile the company is about
 				// to leave behind.
@@ -14891,6 +15474,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		{
 			if (::UnseenBanner.WorldStatus.isActive()) ::UnseenBanner.WorldStatus.reset();
 			if (::UnseenBanner.WorldSurvey.isActive()) ::UnseenBanner.WorldSurvey.reset();
+			if (::UnseenBanner.WorldRegions.isActive()) ::UnseenBanner.WorldRegions.reset();
 		}
 
 		return __original(_key);
@@ -14969,6 +15553,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		::UnseenBanner.WorldTracks.reset();
 		::UnseenBanner.WorldRoads.reset();
 		::UnseenBanner.WorldRegion.reset();
+		::UnseenBanner.WorldRegions.reset();
 		// A battle starting clears the party's world path, so drop any in-flight world
 		// march here — otherwise Pending would be left stale and fire a spurious
 		// "Stopped" (or resume the march) on returning to the map.

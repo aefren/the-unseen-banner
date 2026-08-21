@@ -300,6 +300,12 @@ namespace TheUnseenBanner.Companion
                     "world.survey.places.screen" => ComposeSurveyPlacesScreen(valor, detalle),
                     "world.survey.parties.screen" => ComposeSurveyPartiesScreen(detalle),
                     "world.survey.item" => ComposeSurveyItem(texto, valor, detalle),
+                    "world.regions.screen" => ComposeRegionsScreen(valor, detalle),
+                    "world.regions.item" => ComposeRegionsItem(texto, valor, detalle),
+                    "world.regions.detail.screen"
+                        => ComposeRegionsDetailScreen(texto, valor, detalle),
+                    "world.regions.detail.item"
+                        => ComposeRegionsDetailItem(texto, valor, detalle),
                     "world.discovery.single" => ComposeDiscoverySighting(texto, valor, detalle),
                     "world.threat.closing" => ComposeThreatClosing(texto, valor, detalle),
                     "world.battle.started" => ComposeBattleStarted(texto, valor, detalle),
@@ -2268,6 +2274,130 @@ namespace TheUnseenBanner.Companion
             if (region.Length > 0) parts.Add(region);
             if (position.Length > 0) parts.Add(position + ".");
             if (action.Length > 0) parts.Add(action);
+            return string.Join(" ", parts);
+        }
+
+        /// <summary>Compose the region list header. section is "land" or "sea", the two
+        /// categories the page keys cycle. Ocean regions are named regions like any other
+        /// but hold no settlement and no location, so they get a category of their own
+        /// instead of padding the one the player is usually in.</summary>
+        private static string ComposeRegionsScreen(string section, string countText)
+        {
+            string label = L10n.T("world.regions.section." + section);
+            return int.TryParse(countText, out int count) && count == 0
+                ? L10n.F("world.regions.none", label)
+                : L10n.F("world.regions.screen", label, countText);
+        }
+
+        /// <summary>Compose one region row. name is the generated region name, terrain its
+        /// type, and detail packs
+        /// "here|dist|dir|sector|settlements|locations|percent|frontier".
+        /// The clauses are read in the order the player needs them: which area, how far
+        /// off it starts, what is known to be in it, and how much of it is still dark.
+        /// Distance is measured to the nearest tile of the region the company has actually
+        /// seen, not to the printed centre: the centre of a large area can be twenty tiles
+        /// off while its edge is under the company's feet.</summary>
+        private static string ComposeRegionsItem(string name, string terrain, string detail)
+        {
+            string[] p = detail.Split('|');
+            string Part(int i) => i < p.Length ? p[i] : "";
+
+            var parts = new List<string> { name + "." };
+
+            if (Part(0) == "1")
+            {
+                // The region the company stands in says where inside it, so this row is
+                // everything plain Z would have answered.
+                string sector = Part(3);
+                parts.Add(sector.Length > 0
+                    ? L10n.F("world.regions.here.sector",
+                        L10n.T("world.regions.sector." + sector))
+                    : L10n.T("world.regions.here"));
+            }
+            else
+            {
+                string position = ComposePosition(Part(1), Part(2));
+                if (position.Length > 0) parts.Add(position + ".");
+            }
+
+            parts.Add(ComposeRegionsPlaces(Part(4), Part(5)));
+            string explored = ComposeRegionsExplored(Part(6), Part(7));
+            if (explored.Length > 0) parts.Add(explored);
+            return string.Join(" ", parts);
+        }
+
+        /// <summary>Word what a region is known to hold. Both counts are of places already
+        /// discovered — the same set B would list — so ground crossed without finding
+        /// anything says so rather than reporting two zeroes.</summary>
+        private static string ComposeRegionsPlaces(string settlementsText, string locationsText)
+        {
+            int.TryParse(settlementsText, out int settlements);
+            int.TryParse(locationsText, out int locations);
+
+            var found = new List<string>();
+            if (settlements > 0)
+                found.Add(settlements == 1
+                    ? L10n.T("world.regions.settlements.one")
+                    : L10n.F("world.regions.settlements", settlements));
+            if (locations > 0)
+                found.Add(locations == 1
+                    ? L10n.T("world.regions.locations.one")
+                    : L10n.F("world.regions.locations", locations));
+
+            return found.Count == 0
+                ? L10n.T("world.regions.places.none")
+                : L10n.F("world.regions.places", JoinWithAnd(found));
+        }
+
+        /// <summary>Word how much of a region has been walked and where the rest of it
+        /// lies. The bearing points at the centre of mass of the tiles still under fog
+        /// rather than at the nearest of them, so a single unlit hole inside explored
+        /// ground cannot send the company back the way it came.</summary>
+        private static string ComposeRegionsExplored(string percentText, string frontier)
+        {
+            if (!int.TryParse(percentText, out int percent)) return "";
+            if (percent >= 100) return L10n.T("world.regions.explored.all");
+            if (frontier.Length == 0) return L10n.F("world.regions.explored", percent);
+            return L10n.F("world.regions.explored.frontier", percent,
+                L10n.T("world.regions.compass." + frontier));
+        }
+
+        /// <summary>Compose the header of one region's places. The terrain type names the
+        /// character of the ground the whole area is made of — what crossing it will cost
+        /// — and is said here rather than on every row of the list above, where it would
+        /// sit between the name and the facts the player is waiting for.</summary>
+        private static string ComposeRegionsDetailScreen(string name, string terrain,
+            string countText)
+        {
+            string places = int.TryParse(countText, out int count) && count == 1
+                ? L10n.T("world.regions.detail.places.one")
+                : L10n.F("world.regions.detail.places", countText);
+            return L10n.F("world.regions.detail.screen", name,
+                L10n.T("world.terrain." + terrain), places);
+        }
+
+        /// <summary>Compose one place inside a region. Unlike a B category this sub-list
+        /// mixes settlements and locations, so every row names its kind again; the wording
+        /// and the Enter hint are B's own, so the two windows speak the same language.
+        /// detail packs "dist|dir|faction", the faction being the banner the map hangs
+        /// beside a settlement and which only settlements carry.</summary>
+        private static string ComposeRegionsDetailItem(string name, string kind, string detail)
+        {
+            string[] p = detail.Split('|');
+            string dist = p.Length > 0 ? p[0] : "0";
+            string faction = p.Length > 2 ? p[2] : "";
+
+            string head = kind == "settlement" && faction.Length > 0
+                ? L10n.F("world.survey.item.settlement.owned", name, faction)
+                : ComposeCursorPlace(name, kind);
+
+            string position = ComposePosition(dist, p.Length > 1 ? p[1] : "-1");
+            if (position.Length == 0 && dist == "0")
+                position = L10n.T("world.survey.here");
+
+            var parts = new List<string> { head + "." };
+            if (position.Length > 0) parts.Add(position + ".");
+            parts.Add(L10n.T("world.survey.action.place"));
             return string.Join(" ", parts);
         }
 
