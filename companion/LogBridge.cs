@@ -124,6 +124,7 @@ namespace TheUnseenBanner.Companion
                 string talento = GetOptionalString(root, "talento");
                 string suelo = GetOptionalString(root, "suelo");
                 string arma = GetOptionalString(root, "arma");
+                string ruta = GetOptionalString(root, "ruta");
 
                 // Pure positional sound has no spoken representation. Keeping it
                 // on its own protocol channel means it bypasses localization,
@@ -326,6 +327,8 @@ namespace TheUnseenBanner.Companion
                     "world.cursor.list.terrain" => ComposeCursorTerrainRow(valor, detalle),
                     "world.cursor.list.path" => ComposePaths(valor, moving: false, withEffect: true),
                     "world.cursor.list.tracks" => ComposeCursorTracksRow(valor, detalle),
+                    "world.route.preview" => ComposeRoutePreview(texto, valor),
+                    "world.status.food.terrain" => ComposeStatusFoodTerrain(valor, detalle),
                     "world.tracks.summary" => ComposeTracksSummary(valor),
                     "world.roads.summary" => ComposeRoadsSummary(valor),
                     "help.row" => ComposeHelpRow(valor, detalle),
@@ -338,6 +341,7 @@ namespace TheUnseenBanner.Companion
                         ? L10n.F(categoria, texto, valor, detalle)
                         : texto,
                 };
+                spoken = AppendRouteHint(spoken, ruta);
                 spoken = AppendTalentStars(spoken, talento);
                 spoken = AppendDetailsHint(spoken, detalles);
                 spoken = AppendActionsHint(spoken, acciones);
@@ -2140,37 +2144,203 @@ namespace TheUnseenBanner.Companion
                 : spoken + " " + L10n.F("world.cursor.trail", JoinWithAnd(hours));
         }
 
-        /// <summary>Compose Shift+F's footprint overview. The Squirrel side packs
-        /// "here|north,northeast,southeast,south,southwest,northwest" counts, using
-        /// the same 0-5 direction order as every world hex. Each count is a live
-        /// footprint type on one visible tile; malformed or empty input safely
-        /// degrades to the no-tracks result.</summary>
+        /// <summary>Name the target of a route preview: the place standing on the cursor
+        /// hex when there is one, and the ground itself when there is not — the same rule
+        /// the travel cue follows, so asking about a hex and then sending the company to
+        /// it name it the same way.</summary>
+        private static string ComposeRoutePreview(string name, string kind)
+        {
+            return L10n.F("world.route.preview", name.Length > 0
+                ? ComposeCursorPlace(name, kind)
+                : TerrainWord(kind, false));
+        }
+
+        /// <summary>Append the measured journey to whatever cue carried it. Its own
+        /// protocol field rather than a clause inside each cue, because an order, the G
+        /// status readout and the explorer preview all want the same sentence and none of
+        /// them can afford a second utterance: two interrupts in a frame cut each other
+        /// off, and a queued second is dropped by the next interrupt.
+        ///
+        /// packed is "kind|tiles|road|river|hours|dangerDist|dangerName", with the name
+        /// last so a stray separator inside it can only truncate itself.</summary>
+        private static string AppendRouteHint(string spoken, string packed)
+        {
+            if (packed.Length == 0) return spoken;
+            string hint = ComposeRoute(packed);
+            if (hint.Length == 0) return spoken;
+            return spoken.Length > 0 ? spoken + " " + hint : hint;
+        }
+
+        private static string ComposeRoute(string packed)
+        {
+            string[] p = packed.Split('|', 7);
+            string Part(int i) => i < p.Length ? p[i] : "";
+            string kind = Part(0);
+
+            // A route to where the company already stands has nothing to add to the cue
+            // that just said so.
+            if (kind == "here") return "";
+
+            int.TryParse(Part(1), out int tiles);
+
+            if (kind == "none") return L10n.T("world.route.none");
+            if (kind == "direct")
+            {
+                // Unexplored ground: the engine refuses to route through it and marches
+                // straight at it instead, so the honest measure is the straight line.
+                return AppendRouteDanger(tiles == 1
+                    ? L10n.T("world.route.direct.one")
+                    : L10n.F("world.route.direct", tiles), packed);
+            }
+            if (kind != "path") return "";
+
+            int.TryParse(Part(2), out int road);
+            int.TryParse(Part(3), out int river);
+            if (!int.TryParse(Part(4), out int hours)) hours = -1;
+
+            var parts = new List<string>
+            {
+                tiles == 1 ? L10n.T("world.route.tiles.one") : L10n.F("world.route.tiles", tiles),
+            };
+            if (road > 0)
+                parts.Add(road == 1
+                    ? L10n.T("world.route.road.one")
+                    : L10n.F("world.route.road", road));
+            if (river > 0)
+                parts.Add(river == 1
+                    ? L10n.T("world.route.river.one")
+                    : L10n.F("world.route.river", river));
+            string eta = ComposeRouteTime(hours);
+            if (eta.Length > 0) parts.Add(eta);
+
+            // Joined with commas rather than the usual "and": the time clause can itself
+            // hold one ("a day and 6 hours"), and two in a row read as one clause too many.
+            return AppendRouteDanger(
+                L10n.F("world.route.summary", string.Join(", ", parts)), packed);
+        }
+
+        /// <summary>Word the estimated travel time. Every figure here is approximate by
+        /// construction: the night multiplier is read as the sky is right now, and
+        /// following the clock through a two-day march would mean simulating it.</summary>
+        private static string ComposeRouteTime(int hours)
+        {
+            if (hours < 0) return "";
+            if (hours == 0) return L10n.T("world.route.time.under_hour");
+            if (hours == 1) return L10n.T("world.route.time.hour");
+            if (hours < 24) return L10n.F("world.route.time.hours", hours);
+
+            int days = hours / 24;
+            int rest = hours % 24;
+            if (rest == 0)
+                return days == 1
+                    ? L10n.T("world.route.time.day")
+                    : L10n.F("world.route.time.days", days);
+            return days == 1
+                ? L10n.F("world.route.time.day_hours", rest)
+                : L10n.F("world.route.time.days_hours", days, rest);
+        }
+
+        /// <summary>Add what the line of march runs past, when a known hostile sits close
+        /// enough to it. Only the nearest is named: this rides on the back of an order,
+        /// and a list of everything near the road would bury the order itself.</summary>
+        private static string AppendRouteDanger(string spoken, string packed)
+        {
+            string[] p = packed.Split('|', 7);
+            if (p.Length < 7) return spoken;
+            string name = p[6];
+            if (name.Length == 0) return spoken;
+            if (!int.TryParse(p[5], out int dist) || dist < 0) return spoken;
+
+            string warning = dist switch
+            {
+                0 => L10n.F("world.route.danger.through", name),
+                1 => L10n.F("world.route.danger.one", name),
+                _ => L10n.F("world.route.danger", dist, name),
+            };
+            return spoken + " " + warning;
+        }
+
+        /// <summary>Word what the ground under the company does to its rations. The
+        /// days of food above are vanilla plain division and ignore this multiplier
+        /// entirely, so this is a row of its own rather than a correction: that figure is
+        /// the one the game itself shows, and two readings that disagree would be worse
+        /// than one honest about what it leaves out. band is a semantic step rather than
+        /// the raw multiplier, so moving the thresholds never reaches this side.</summary>
+        private static string ComposeStatusFoodTerrain(string terrain, string band)
+        {
+            return L10n.F("world.status.food.terrain." + band, TerrainWord(terrain, false));
+        }
+
+        /// <summary>Compose Shift+F's footprint overview: who crossed the ground in
+        /// sight, and from where. packed is "lookout|here types|type:dirs;...", the
+        /// directions being the same 0-5 hex order as every other world readout.
+        ///
+        /// It reports parties rather than a count of prints on purpose. The old count
+        /// was live footprint types summed over the visible tiles, so one party crossing
+        /// three hexes and three parties crossing one both said "3 tracks to the
+        /// northeast" — a number nothing could be decided on, while the identity decides
+        /// everything.
+        ///
+        /// Entries are merged by the word they produce, exactly as the tile readout
+        /// merges them: without a Lookout several exact party types collapse onto one
+        /// sprite family, and the same family must not be announced twice.</summary>
         private static string ComposeTracksSummary(string packed)
         {
-            string[] fields = packed.Split('|', 2);
-            int.TryParse(fields.Length > 0 ? fields[0] : "", out int here);
-            string[] counts = fields.Length > 1 ? fields[1].Split(',') : Array.Empty<string>();
+            string[] fields = packed.Split('|', 3);
+            bool lookout = fields.Length > 0 && fields[0] == "1";
+            string hereList = fields.Length > 1 ? fields[1] : "";
+            string entries = fields.Length > 2 ? fields[2] : "";
+
+            var names = new List<string>();
+            var dirsByName = new Dictionary<string, List<int>>();
+            var hereNames = new HashSet<string>();
+
+            string Register(string type)
+            {
+                string name = TrackName(type, lookout);
+                if (!dirsByName.ContainsKey(name))
+                {
+                    names.Add(name);
+                    dirsByName[name] = new List<int>();
+                }
+                return name;
+            }
+
+            // The company's own hex is registered first, so what it is standing in is
+            // said before what lies around it.
+            foreach (string type in hereList.Split(',', StringSplitOptions.RemoveEmptyEntries))
+                hereNames.Add(Register(type));
+
+            foreach (string entry in entries.Split(';', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] e = entry.Split(':', 2);
+                string name = Register(e[0]);
+                if (e.Length < 2) continue;
+                foreach (string d in e[1].Split(',', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    if (int.TryParse(d, out int dir) && dir >= 0 && dir < ClockHours.Length
+                        && !dirsByName[name].Contains(dir))
+                        dirsByName[name].Add(dir);
+                }
+            }
+
+            if (names.Count == 0) return L10n.T("world.tracks.none");
+
             var parts = new List<string>();
-
-            if (here > 0)
+            foreach (string name in names)
             {
-                parts.Add(here == 1
-                    ? L10n.T("world.tracks.here.one")
-                    : L10n.F("world.tracks.here.many", here));
+                var where = dirsByName[name].ConvertAll(
+                    d => L10n.T("world.tracks.direction." + d));
+                bool here = hereNames.Contains(name);
+                if (where.Count == 0)
+                    parts.Add(L10n.F("world.tracks.type.here", name));
+                else if (here)
+                    parts.Add(L10n.F("world.tracks.type.here_and", name, JoinWithAnd(where)));
+                else
+                    parts.Add(L10n.F("world.tracks.type", name, JoinWithAnd(where)));
             }
 
-            for (int dir = 0; dir < ClockHours.Length && dir < counts.Length; dir++)
-            {
-                if (!int.TryParse(counts[dir], out int count) || count <= 0) continue;
-                string direction = L10n.T("world.tracks.direction." + dir);
-                parts.Add(count == 1
-                    ? L10n.F("world.tracks.one", direction)
-                    : L10n.F("world.tracks.many", count, direction));
-            }
-
-            return parts.Count == 0
-                ? L10n.T("world.tracks.none")
-                : L10n.F("world.tracks.summary", JoinWithAnd(parts));
+            return L10n.F("world.tracks.summary", JoinWithAnd(parts));
         }
 
         /// <summary>Compose Shift+R's road overview. The packed shape and direction
@@ -2208,8 +2378,13 @@ namespace TheUnseenBanner.Companion
         {
             string label = L10n.T("world.survey.section." + section);
             string spoken = L10n.F("world.survey.places.screen", label, countText);
+            // Two categories say what they are for: the scenery one because its rows
+            // cannot be entered, and the objective one because its rows are not a place
+            // the player found but a place the map is pointing at.
             if (section == "landmarks")
                 spoken += " " + L10n.T("world.survey.section.landmarks.note");
+            else if (section == "objectives")
+                spoken += " " + L10n.T("world.survey.section.objectives.note");
             return spoken;
         }
 
@@ -2281,12 +2456,36 @@ namespace TheUnseenBanner.Companion
         /// categories the page keys cycle. Ocean regions are named regions like any other
         /// but hold no settlement and no location, so they get a category of their own
         /// instead of padding the one the player is usually in.</summary>
-        private static string ComposeRegionsScreen(string section, string countText)
+        private static string ComposeRegionsScreen(string section, string detail)
         {
+            string[] p = detail.Split('|');
+            string countText = p.Length > 0 ? p[0] : "0";
+            string quadrant = p.Length > 1 ? p[1] : "";
+            bool empty = int.TryParse(countText, out int count) && count == 0;
+
             string label = L10n.T("world.regions.section." + section);
-            return int.TryParse(countText, out int count) && count == 0
-                ? L10n.F("world.regions.none", label)
-                : L10n.F("world.regions.screen", label, countText);
+            var parts = new List<string>
+            {
+                empty
+                    ? L10n.F("world.regions.none", label)
+                    : L10n.F("world.regions.screen", label, countText),
+            };
+
+            // Which end of the map the company is on: the region names are local by nature
+            // and never answer it, and it is the first thing a sighted player takes from a
+            // camera sitting against an edge of the world. It goes BEFORE the controls,
+            // where a fact belongs — a header that buries what the player opened the list
+            // for behind a sentence of keystrokes makes him wait through the keystrokes
+            // every single time.
+            if (quadrant.Length > 0)
+                parts.Add(quadrant == "center"
+                    ? L10n.T("world.regions.world.center")
+                    : L10n.F("world.regions.world",
+                        L10n.T("world.regions.compass." + quadrant)));
+
+            parts.Add(L10n.T(empty
+                ? "world.regions.controls.empty" : "world.regions.controls"));
+            return string.Join(" ", parts);
         }
 
         /// <summary>Compose one region row. name is the generated region name, terrain its

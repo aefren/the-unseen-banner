@@ -758,6 +758,14 @@ namespace TheUnseenBanner.Companion
             ["world.status.food"] = "Food: {1}.",
             ["world.status.food.days"] = "{1} days of food left.",
             ["world.status.food.day"] = "1 day of food left.",
+            // What the ground costs in rations. The days above are vanilla own plain
+            // division, which ignores Const.World.TerrainFoodConsumption of the tile the
+            // company stands on when the day turns; the row is added instead of
+            // correcting them, because that figure is the one the game itself shows.
+            ["world.status.food.terrain.slight"] = "{0}: on this ground the company eats a tenth more.",
+            ["world.status.food.terrain.quarter"] = "{0}: on this ground the company eats a quarter more.",
+            ["world.status.food.terrain.half"] = "{0}: on this ground the company eats half as much again.",
+            ["world.status.food.terrain.double"] = "{0}: on this ground the company eats twice its rations.",
             ["world.status.food.none"] = "No food upkeep.",
             ["world.status.supplies"] = "Supplies: {1}.",
             ["world.status.repair.hour.one"] = "1 hour",
@@ -815,16 +823,20 @@ namespace TheUnseenBanner.Companion
             // World explorer (phase 4.3). B owns static places, split into settlements,
             // locations and landmarks with Page Up/Down. Shift+B owns currently visible
             // parties. Both lists retain the same item/detail/interaction controls.
-            ["world.survey.places.screen"] = "{0}: {1}. Use Up and Down to review; Page Up and Page Down cycle between settlements, locations and landmarks; V reads details; Enter travels to the selected place. Press B to close.",
+            ["world.survey.places.screen"] = "{0}: {1}. Use Up and Down to review; Page Up and Page Down cycle between settlements, locations, landmarks and objectives; V reads details; Enter travels to the selected place, Shift plus Enter measures the trip without ordering it. Press B to close.",
             ["world.survey.parties.screen"] = "Parties in sight: {0}. Use Up and Down to review, V for details, and Enter to engage. Press Shift plus B to close.",
             ["world.survey.parties.empty"] = "No parties in sight.",
             ["world.survey.section.settlements"] = "Settlements",
             ["world.survey.section.locations"] = "Locations",
             ["world.survey.section.landmarks"] = "Landmarks",
+            ["world.survey.section.objectives"] = "Objectives",
             // Appended to the landmark category header only: the whole list is scenery,
             // but each entry is now a valid travel destination even though it cannot be
             // entered or attacked on arrival.
             ["world.survey.section.landmarks.note"] = "These are the farms, mines and workshops around a settlement. They cannot be entered or attacked, but Enter travels to the selected landmark.",
+            // The objective category holds what the map itself is marking: the ring a
+            // contract hangs on its destination, plus the party being escorted.
+            ["world.survey.section.objectives.note"] = "These are the places and parties your contracts are pointing you at.",
             ["world.survey.closed"] = "Survey closed.",
             ["world.survey.item.enemy"] = "Enemy party, {0}",
             ["world.survey.item.ally"] = "Allied party, {0}",
@@ -903,6 +915,11 @@ namespace TheUnseenBanner.Companion
             ["world.interact.none"] = "Select an enemy party, settlement, location, or landmark first.",
             ["world.interact.gone"] = "That target is no longer available.",
             ["world.interact.unavailable"] = "That target cannot be interacted with.",
+            // Ctrl plus Enter on an allied party: vanilla Ctrl-click, which is the only
+            // way to rob a caravan of a faction you are on good terms with. The relation
+            // is wiped on arrival and retreating from the encounter does not undo it, so
+            // the order names whose goodwill it spends.
+            ["world.interact.forcing"] = "Attacking {0}. This will turn {1} against you.",
             ["world.interact.escorting"] = "You cannot do that while escorting another party.",
             ["world.interact.no_route"] = "No route to {0}.",
             // Arriving somewhere that opens no screen at all. Anywhere that does opens
@@ -941,6 +958,49 @@ namespace TheUnseenBanner.Companion
             ["world.cursor.recentered"] = "Cursor on your company.",
             ["world.cursor.bearing"] = "Cursor {0} from your company.",
             ["world.cursor.bearing.here"] = "The cursor is on your company's own tile.",
+            // The journey (roadmap 3.1/3.2). Every travel order carries its measured
+            // route, G answers what is left of the one under way, and Shift+G inside the
+            // map explorer measures a trip without ordering it. The wording is the same in
+            // all three because the measurement is: a sighted player reads it off the path
+            // line the game draws and off the sprite creeping along it.
+            ["world.route.summary"] = "{0}.",
+            ["world.route.tiles.one"] = "1 tile",
+            ["world.route.tiles"] = "{0} tiles",
+            ["world.route.road.one"] = "1 of them by road",
+            ["world.route.road"] = "{0} of them by road",
+            ["world.route.river.one"] = "1 of them through a river",
+            ["world.route.river"] = "{0} of them through rivers",
+            // Spoken as estimates on purpose: the night multiplier is read as the sky is
+            // now, and following the clock through a two-day march would mean simulating
+            // it.
+            ["world.route.time.under_hour"] = "under an hour away",
+            ["world.route.time.hour"] = "about an hour away",
+            ["world.route.time.hours"] = "about {0} hours away",
+            ["world.route.time.day"] = "about a day away",
+            ["world.route.time.day_hours"] = "about a day and {0} hours away",
+            ["world.route.time.days"] = "about {0} days away",
+            ["world.route.time.days_hours"] = "about {0} days and {1} hours away",
+            // Unexplored ground has no route: the engine marches straight at it instead of
+            // routing through, so the straight line is the only honest measure.
+            ["world.route.direct.one"] = "1 tile in a straight line over unexplored ground.",
+            ["world.route.direct"] = "{0} tiles in a straight line over unexplored ground.",
+            ["world.route.none"] = "No route over explored ground.",
+            // What the line of march runs past. Only the nearest known hostile is named:
+            // this rides on the back of an order, and a list would bury the order itself.
+            ["world.route.danger.through"] = "The route runs right past {0}.",
+            ["world.route.danger.one"] = "The route passes 1 tile from {0}.",
+            ["world.route.danger"] = "The route passes {0} tiles from {1}.",
+            ["world.route.status"] = "Travelling to {0}.",
+            ["world.route.status.unnamed"] = "The company is on the move.",
+            ["world.route.status.none"] = "The company is not going anywhere.",
+            ["world.route.status.pursuing.one"] = "Pursuing {0}, 1 tile away.",
+            ["world.route.status.pursuing"] = "Pursuing {0}, {1} tiles away.",
+            ["world.route.preview"] = "Route to {0}.",
+            ["world.route.preview.here"] = "The cursor is on the company.",
+            // A party walks out from under any route measured to it, so it gets the one
+            // figure that stays true for a moment.
+            ["world.route.preview.party.one"] = "{0} is on the move, 1 tile away. Press Enter to give chase.",
+            ["world.route.preview.party"] = "{0} is on the move, {1} tiles away. Press Enter to give chase.",
             ["world.cursor.travel"] = "Travelling to {0}.",
             ["world.cursor.travel.here"] = "Your company is already on the cursor tile.",
             ["world.cursor.travel.no_route"] = "No route to the cursor tile.",
@@ -964,13 +1024,12 @@ namespace TheUnseenBanner.Companion
             // Shift+F: all currently visible trail segments grouped around the company.
             // Squirrel sends only six direction counts; every spoken word stays here so a
             // translation can change both the compass vocabulary and singular/plural form.
-            ["world.tracks.summary"] = "{0}.",
+            ["world.tracks.summary"] = "Tracks: {0}.",
             ["world.tracks.none"] = "No tracks are visible.",
             ["world.tracks.unavailable"] = "Tracks cannot be checked right now.",
-            ["world.tracks.one"] = "1 track to the {0}",
-            ["world.tracks.many"] = "{0} tracks to the {1}",
-            ["world.tracks.here.one"] = "1 track at your position",
-            ["world.tracks.here.many"] = "{0} tracks at your position",
+            ["world.tracks.type"] = "{0} to the {1}",
+            ["world.tracks.type.here"] = "{0} at your position",
+            ["world.tracks.type.here_and"] = "{0} at your position and to the {1}",
             ["world.tracks.direction.0"] = "north",
             ["world.tracks.direction.1"] = "northeast",
             ["world.tracks.direction.2"] = "southeast",
@@ -1008,10 +1067,15 @@ namespace TheUnseenBanner.Companion
             // had no equivalent at all. The counts are of places already known — the same
             // set B would list — so the percentage is also what says how much those counts
             // still leave unseen.
-            ["world.regions.screen"] = "{0}: {1}. Use Up and Down to review; Page Up and Page Down switch between land and sea; V lists the places known in the focused region, and Enter opens the same list. Press Shift plus Z to close.",
+            // Header in three pieces, spoken in that order: what the list holds, where
+            // the company is in the world, and only then the keys. The controls are the
+            // part the player stops needing after the first time.
+            ["world.regions.screen"] = "{0}: {1}.",
+            ["world.regions.controls"] = "Use Up and Down to review; Page Up and Page Down switch between land and sea; V lists the places known in the focused region, and Enter opens the same list. Press Shift plus Z to close.",
+            ["world.regions.controls.empty"] = "Page Up and Page Down switch between land and sea. Press Shift plus Z to close.",
             ["world.regions.section.land"] = "Regions explored",
             ["world.regions.section.sea"] = "Seas explored",
-            ["world.regions.none"] = "{0}: none. Page Up and Page Down switch between land and sea. Press Shift plus Z to close.",
+            ["world.regions.none"] = "{0}: none.",
             ["world.regions.closed"] = "Region list closed.",
             ["world.regions.unavailable"] = "Regions cannot be listed right now.",
             // Where the company stands inside the region it is in, so the row it is
@@ -1037,6 +1101,9 @@ namespace TheUnseenBanner.Companion
             ["world.regions.compass.southwest"] = "southwest",
             ["world.regions.compass.west"] = "west",
             ["world.regions.compass.northwest"] = "northwest",
+            ["world.regions.compass.center"] = "middle",
+            ["world.regions.world"] = "The company is in the {0} of the known world.",
+            ["world.regions.world.center"] = "The company is in the middle of the known world.",
             ["world.regions.settlements.one"] = "1 settlement",
             ["world.regions.settlements"] = "{0} settlements",
             ["world.regions.locations.one"] = "1 location",
@@ -1460,12 +1527,13 @@ namespace TheUnseenBanner.Companion
             ["help.world.move"] = "Q, W, E, A, S and D walk the company one hex; hold one to keep walking.",
             ["help.world.march"] = "Shift plus a direction marches that way until something stops you.",
             ["help.world.brake"] = "Space stops the company and pauses the game.",
-            ["help.world.enter"] = "Enter enters the place you are standing on, or engages a party at contact range.",
+            ["help.world.route"] = "G names where the company is going, how far is left and roughly how long, at any point of a march. Shift plus G measures the trip to whatever a list is focused on, without ordering it.",
+            ["help.world.enter"] = "Enter enters the place you are standing on, or engages a party at contact range. Hold Ctrl to attack a party you are allied with, which breaks that alliance.",
             ["help.world.region"] = "Z reads your company's position within the current named region.",
             ["help.world.regions"] = "Shift plus Z lists the regions you have explored, what you know in each, and how much of each is still unmapped.",
             ["help.world.places"] = "B lists the settlements and locations you know of.",
             ["help.world.parties"] = "Shift plus B lists the parties in sight.",
-            ["help.world.tracks"] = "Shift plus F counts the visible tracks in each direction.",
+            ["help.world.tracks"] = "Shift plus F names who has crossed the ground in sight, and from which directions.",
             ["help.world.roads"] = "Shift plus R counts the visible road segments in each direction.",
             ["help.world.status"] = "F2 opens company status and wounded brothers, including repair and healing times.",
             ["help.world.explorer"] = "M turns the map explorer on and off.",
@@ -1481,17 +1549,18 @@ namespace TheUnseenBanner.Companion
             ["help.world.explorer.bearing"] = "Shift plus X reads the cursor's distance and direction from the company.",
             ["help.world.explorer.region"] = "Z reads the cursor's position within its named region.",
             ["help.world.explorer.list"] = "V reads the cursor's hex as a list, one row at a time.",
-            ["help.world.explorer.travel"] = "G sends the company to the cursor hex.",
+            ["help.world.explorer.travel"] = "G sends the company to the cursor hex, and says what the trip will cost.",
+            ["help.world.explorer.preview"] = "Shift plus G measures the trip to the cursor without ordering it: length, road, rivers, time, and any known hostile near the way.",
             ["help.world.explorer.leave"] = "M leaves the explorer.",
             ["help.world.survey.move"] = "Up, Down, Home and End walk the list.",
             ["help.world.survey.details"] = "V opens the focused entry's details as a sub-list.",
-            ["help.world.survey.activate"] = "Enter travels to the focused place, or chases the focused party.",
-            ["help.world.survey.pages"] = "Page Down and Page Up switch between settlements and locations.",
+            ["help.world.survey.activate"] = "Enter travels to the focused place, or chases the focused party. Shift plus Enter, or Shift plus G, measures the trip instead of ordering it. Hold Ctrl to chase a party you are allied with, which breaks that alliance.",
+            ["help.world.survey.pages"] = "Page Down and Page Up switch between settlements, locations, landmarks and the objectives your contracts point at.",
             ["help.world.survey.close"] = "B closes the list.",
             ["help.world.regions.move"] = "Up, Down, Home and End walk the regions, nearest first.",
             ["help.world.regions.sections"] = "Page Down and Page Up switch between land and sea.",
             ["help.world.regions.details"] = "V lists the settlements and locations you know in the focused region; V again goes back.",
-            ["help.world.regions.activate"] = "Enter opens that same list, and Enter on one of its places travels there.",
+            ["help.world.regions.activate"] = "Enter opens that same list, and Enter on one of its places travels there; Shift plus Enter measures the trip instead.",
             ["help.world.regions.close"] = "Shift plus Z closes the list.",
             ["help.world.status.move"] = "Up, Down, Home and End walk the facts.",
             ["help.world.status.sections"] = "Page Down and Page Up switch between company status and wounded brothers.",

@@ -101,7 +101,7 @@
 	return result;
 }
 
-::UnseenBanner.sendMessage <- function(_canal, _texto, _categoria = null, _valor = null, _detalle = null, _hermano = null, _detalles = null, _contexto = null, _acciones = null, _comparacion = null, _cadaver = null, _talento = null, _suelo = null, _arma = null)
+::UnseenBanner.sendMessage <- function(_canal, _texto, _categoria = null, _valor = null, _detalle = null, _hermano = null, _detalles = null, _contexto = null, _acciones = null, _comparacion = null, _cadaver = null, _talento = null, _suelo = null, _arma = null, _ruta = null)
 {
 	local json = "{\"canal\":\"" + ::UnseenBanner.jsonEscape(_canal) + "\",\"texto\":\"" + ::UnseenBanner.jsonEscape(_texto) + "\"";
 	if (_categoria != null) json += ",\"categoria\":\"" + ::UnseenBanner.jsonEscape(_categoria) + "\"";
@@ -125,8 +125,21 @@
 	// Main-hand weapon of a visible enemy. Kept separate from the enemy's localized
 	// game name so the companion owns the translatable "with" connector.
 	if (_arma != null) json += ",\"arma\":\"" + ::UnseenBanner.jsonEscape(_arma) + "\"";
+	// The measured journey behind a travel cue (roadmap 3.1). Its own field, appended by
+	// the companion to whatever the cue itself said, so one order is one utterance: two
+	// interrupts in a frame cut each other off, and a queued second is dropped by the next
+	// interrupt. Any cue can carry one without its composer knowing anything about routes.
+	if (_ruta != null) json += ",\"ruta\":\"" + ::UnseenBanner.jsonEscape(_ruta) + "\"";
 	json += "}";
 	::logInfo("UB_MSG:" + json);
+}
+
+// A cue that carries the route it just committed to. The field is the last of many, so
+// this exists to keep an order from counting nine nulls to reach it.
+::UnseenBanner.sendRouted <- function(_canal, _texto, _categoria, _valor, _detalle, _ruta)
+{
+	::UnseenBanner.sendMessage(_canal, _texto, _categoria, _valor, _detalle, null, null,
+		null, null, null, null, null, null, null, _ruta);
 }
 
 ::logInfo("UnseenBanner: preload executed (Squirrel layer alive).");
@@ -775,6 +788,35 @@
 	{
 		return { id = _id, items = _items, index = 0 };
 	},
+	// What the ground under the company does to its rations, or null on ordinary ground.
+	//
+	// The daily settlement multiplies the food eaten by Const.World.TerrainFoodConsumption
+	// of the tile the company happens to be standing on when the day turns
+	// (asset_manager.update), and the table is not gentle: mountains eat double, desert
+	// half as much again, badlands a quarter more. The days-of-food figure above is
+	// vanilla's own plain division and ignores all of it, and it is deliberately left
+	// alone — it is the number the game itself shows, and two readings that disagree are
+	// worse than one that is honest about what it leaves out. So the ground gets a row of
+	// its own, and only when it costs more than plain ground.
+	//
+	// What crosses the bridge is a step, not the multiplier: the thresholds belong here
+	// and config may move them (5.1), while the wording only has to know that half is
+	// worse than a quarter.
+	function foodTerrain()
+	{
+		local player = ::World.State.getPlayer();
+		local tile = player != null ? player.getTile() : null;
+		if (tile == null) return null;
+
+		local table = ::Const.World.TerrainFoodConsumption;
+		if (tile.Type < 0 || tile.Type >= table.len()) return null;
+		local mult = table[tile.Type];
+		if (mult <= 1.0) return null;
+
+		local band = mult < 1.2 ? "slight"
+			: (mult < 1.4 ? "quarter" : (mult < 1.75 ? "half" : "double"));
+		return this.item("world.status.food.terrain", "", "" + tile.Type, band);
+	},
 	function currentSection()
 	{
 		if (this.m.Sections == null || this.m.Sections.len() == 0) return null;
@@ -941,6 +983,8 @@
 		general.push(this.item("world.status.food", "", "" + food));
 		if (foodDays < 0) general.push(this.item("world.status.food.none"));
 		else general.push(this.item(foodDays == 1 ? "world.status.food.day" : "world.status.food.days", "", "" + foodDays));
+		local ground = this.foodTerrain();
+		if (ground != null) general.push(ground);
 		// The three consumables the topbar shows next to crowns and food. Vanilla's own
 		// UI data names armor parts "Supplies" (data_helper.convertAssetsInformationToUIData),
 		// so the spoken name follows the screen rather than the internal getter.
@@ -1236,7 +1280,7 @@
 	},
 	// The static-place window's categories, cycled by Page Up/Down. With three of them
 	// the direction matters, so each key carries its own step instead of toggling.
-	Sections = ["settlements", "locations", "landmarks"],
+	Sections = ["settlements", "locations", "landmarks", "objectives"],
 	SectionKeys = {
 		[46] = -1, // Page Up
 		[47] = 1   // Page Down
@@ -1298,6 +1342,13 @@
 	function inDetail()
 	{
 		return this.m.Detail != null;
+	},
+	// The entity the list is focused on, whichever level it is on: a detail sub-list
+	// describes the row underneath it, so that row is still the answer.
+	function focusedEntity()
+	{
+		if (!this.m.Active || this.m.Items == null || this.m.Items.len() == 0) return null;
+		return this.m.Items[this.m.ItemIndex].entity;
 	},
 	function item(_cat, _texto = "", _valor = "", _detalle = "", _entity = null)
 	{
@@ -1456,6 +1507,66 @@
 		return landmarks;
 	},
 
+	// Is this entity one the map is currently marking? A contract that sends the company
+	// somewhere turns on that entity's own "selection" sprite — the ring a sighted player
+	// follows across the map — and every contract in the game arms its destination the same
+	// way. Reading the sprite therefore finds the objective of any of them, including a
+	// DLC's or another mod's, without this knowing a single thing about contract internals:
+	// nothing here is inferred from Contract.m.
+	function isMarked(_entity)
+	{
+		if (_entity == null || !_entity.isAlive() || _entity.getTile() == null) return false;
+		if (_entity.isHiddenToPlayer()) return false;
+		local sprite = _entity.getSprite("selection");
+		return sprite != null && sprite.Visible;
+	},
+	function addMarked(_out, _seen, _playerTile, _entity, _kind)
+	{
+		if (_entity == null || _entity.getTile() == null) return;
+		local id = _entity.getID();
+		if (id in _seen) return;
+		_seen[id] <- true;
+		_out.push({ e = _entity, kind = _kind,
+			d = _playerTile.getDistanceTo(_entity.getTile()) });
+	},
+	// Everything the map is pointing the company at: the marked places, the marked parties,
+	// and the party being escorted — an objective that moves and wears no ring of its own.
+	//
+	// Fog is left to the mark rather than to isDiscovered. The ring is drawn on the map, and
+	// a contract that sends the company to a ruin it has never seen reveals it for exactly
+	// that reason (uncoverFogOfWar / setVisibleInFogOfWar). isHiddenToPlayer still applies,
+	// so nothing invisible is ever listed.
+	//
+	// Known limitation: a marked PARTY is only found inside the usual entity scan, the
+	// engine offering no map-wide party list. A marked place is found anywhere on the map.
+	function collectMarked(_player, _playerTile)
+	{
+		local marked = [];
+		local seen = {};
+
+		// The escorted caravan first: it is what the whole contract turns on, and the one
+		// thing the company must not lose.
+		local escorted = ::World.State.getEscortedEntity();
+		if (escorted != null && !escorted.isNull() && escorted.isAlive())
+		{
+			this.addMarked(marked, seen, _playerTile, escorted, "party");
+		}
+
+		foreach( s in ::World.EntityManager.getSettlements() )
+			if (this.isMarked(s)) this.addMarked(marked, seen, _playerTile, s, "settlement");
+
+		foreach( l in ::World.EntityManager.getLocations() )
+			if (this.isMarked(l))
+				this.addMarked(marked, seen, _playerTile, l,
+					::UnseenBanner.isLandmark(l) ? "landmark" : "location");
+
+		foreach( e in ::World.getAllEntitiesAtPos(_player.getPos(), this.ScanRadius) )
+			if (e != null && e.isParty() && e.getID() != _player.getID() && this.isMarked(e))
+				this.addMarked(marked, seen, _playerTile, e, "party");
+
+		this.sortByDistance(marked);
+		return marked;
+	},
 	// Step through Sections, wrapping both ways: Page Down past the last category
 	// returns to the first, Page Up from the first reaches the last. Squirrel's % keeps
 	// the sign of the dividend, hence the double modulo for the -1 step.
@@ -1490,6 +1601,13 @@
 			records = this.collectLandmarks(playerTile);
 			kind = "landmark";
 		}
+		else if (_section == "objectives")
+		{
+			// The only mixed category: a marked objective can be a town, a ruin, a camp
+			// or a party, so each record brings its own kind and the row reads it.
+			records = this.collectMarked(player, playerTile);
+			kind = "";
+		}
 		else
 		{
 			records = this.collectSettlements(playerTile);
@@ -1510,8 +1628,9 @@
 			// No `in` guard on getOwner: Squirrel's `in` does not follow an instance's
 			// class delegate, so it answers false for a method that resolves fine. The
 			// kind is the guard — collectSettlements only ever yields settlements.
+			local rowKind = ("kind" in r) ? r.kind : kind;
 			local faction = "";
-			if (kind == "settlement")
+			if (rowKind == "settlement")
 			{
 				local owner = r.e.getOwner();
 				if (owner != null) faction = owner.getName();
@@ -1529,7 +1648,7 @@
 				regionName = region.name;
 				regionDirection = region.direction;
 			}
-			items.push(this.item("world.survey.item", r.e.getName(), kind,
+			items.push(this.item("world.survey.item", r.e.getName(), rowKind,
 				this.posDetail(playerTile, r.e.getTile()) + "|" + faction
 					+ "|" + regionName + "|" + regionDirection, r.e));
 		}
@@ -1594,7 +1713,7 @@
 		this.reset();
 		if (_announce) ::UnseenBanner.sendMessage("interrupt", "", "world.survey.closed");
 	},
-	function onKey(_code, _state = null)
+	function onKey(_code, _state = null, _shift = false)
 	{
 		if (!this.m.Active) return;
 
@@ -1632,6 +1751,13 @@
 			// is a WeakTableRef proxy; calling native methods such as enterLocation
 			// through that proxy changes their `this` and hides engine helpers.
 			local state = _state != null ? _state : ::World.State;
+			// Shift asks what the journey costs and leaves the list open; plain Enter
+			// commits to it, exactly as Shift+G and G do over a map hex.
+			if (_shift)
+			{
+				::UnseenBanner.WorldRoute.announceEntityPreview(state, it.entity);
+				return;
+			}
 			if (::UnseenBanner.WorldEnter.tryInteract(state, it.entity))
 			{
 				this.reset();
@@ -2424,6 +2550,7 @@
 		this.m.Pending = false;
 		this.m.PendingDirect = false;
 		this.primeTerrain(player);
+		::UnseenBanner.WorldRoute.clearTarget();
 		return true;
 	},
 	// Sampled from world_state.onUpdate BEFORE its original runs, which is the one
@@ -2613,6 +2740,8 @@
 	// that reason.
 	function announceStopped(_player)
 	{
+		// Whatever the company was walking to, it is not walking to it any more.
+		::UnseenBanner.WorldRoute.clearTarget();
 		local tile = _player.getTile();
 		local place = this.findPlace(_player, tile);
 		local regionName = "";
@@ -2753,6 +2882,7 @@
 		}
 
 		this.stopCurrentOrder(_state);
+		local packed = ::UnseenBanner.WorldRoute.describe(_state, _landmark.getTile());
 		if (!this.routeTo(_state, _landmark))
 		{
 			this.announceUnavailable("world.interact.no_route", _landmark.getName());
@@ -2767,9 +2897,32 @@
 		else
 			::UnseenBanner.WorldMove.m.Pending = true;
 		this.ensureTravelRunning(_state);
-		::UnseenBanner.sendMessage("interrupt", _landmark.getName(),
-			"world.interact.approaching");
+		::UnseenBanner.WorldRoute.setTarget(_landmark.getName(), "landmark",
+			_landmark.getTile());
+		::UnseenBanner.sendRouted("interrupt", _landmark.getName(),
+			"world.interact.approaching", null, null, packed);
 		return true;
+	},
+	// Vanilla's own "attack them anyway" modifier. Holding Ctrl sets IsForcingAttack on
+	// the world state (world_state case 95, set on the press and cleared on the release),
+	// and the mouse path reads exactly this field to decide whether a click may fall on an
+	// ally. Reading the same field rather than the Enter event's modifier bit means every
+	// surface that can order an attack — plain Enter, the B survey, the map cursor's list —
+	// inherits the rule without threading a flag through three key dispatchers, and it can
+	// never disagree with what a click would have done.
+	//
+	// The contract guard is vanilla's too: a click refuses to force an attack while a
+	// contract is running, and the arrival branch that applies the relation penalty skips
+	// it in the same case. Without mirroring it here the mod would offer a free hit on an
+	// ally that the mouse cannot make.
+	//
+	// Nothing is applied here. tryAttackParty always arms AutoAttack, so the company walks
+	// into world_state.onUpdate, which is where vanilla wipes the faction relation, calls
+	// updatePlayerRelation and docks the moral reputation before opening the encounter.
+	function isForcingAttack(_state)
+	{
+		return _state != null && _state.m.IsForcingAttack
+			&& ::World.Contracts.getActiveContract() == null;
 	},
 	function tryAttackParty(_state, _party)
 	{
@@ -2785,7 +2938,8 @@
 			this.announceUnavailable("world.interact.escorting");
 			return false;
 		}
-		if (!_party.isAttackable() || _party.isAlliedWith(player))
+		local allied = _party.isAlliedWith(player);
+		if (!_party.isAttackable() || (allied && !this.isForcingAttack(_state)))
 		{
 			this.announceUnavailable();
 			return false;
@@ -2802,6 +2956,20 @@
 		// environment). Construct the exact wrapper AutoAttack expects explicitly.
 		_state.m.AutoAttack = ::WeakTableRef(_party);
 		this.ensureTravelRunning(_state);
+
+		// Turning on an ally is the one order here that cannot be taken back — the
+		// relation is wiped on arrival, and retreating from the encounter does not undo
+		// it — so it says whose goodwill is being spent. A sighted player gets no such
+		// warning from a Ctrl-click, but he also cannot make this order without seeing
+		// the banner he is clicking on.
+		if (allied)
+		{
+			local faction = ::World.FactionManager.getFaction(_party.getFaction());
+			::UnseenBanner.sendMessage("interrupt", _party.getName(),
+				"world.interact.forcing", faction != null ? faction.getName() : "");
+			return true;
+		}
+
 		::UnseenBanner.sendMessage("interrupt", _party.getName(),
 			inRange ? "world.interact.engaging" : "world.interact.pursuing");
 		return true;
@@ -2847,6 +3015,7 @@
 			return true;
 		}
 
+		local packed = ::UnseenBanner.WorldRoute.describe(_state, _location.getTile());
 		if (!this.routeTo(_state, _location))
 		{
 			this.announceUnavailable("world.interact.no_route", _location.getName());
@@ -2859,8 +3028,10 @@
 			_state.m.WorldTownScreen.getMainDialogModule().preload(_location);
 		}
 		this.ensureTravelRunning(_state);
-		::UnseenBanner.sendMessage("interrupt", _location.getName(),
-			"world.interact.approaching");
+		::UnseenBanner.WorldRoute.setTarget(_location.getName(),
+			_location.isEnterable() ? "settlement" : "location", _location.getTile());
+		::UnseenBanner.sendRouted("interrupt", _location.getName(),
+			"world.interact.approaching", null, null, packed);
 		return true;
 	},
 	function tryEnter(_state)
@@ -2880,8 +3051,11 @@
 			if (!e.getTile().isSameTileAs(playerTile)
 				|| player.getDistanceTo(e)
 					> ::Const.World.CombatSettings.CombatPlayerDistance) continue;
-			if (!e.isAttackable() || e.isAlliedWith(player)
-				|| e.isHiddenToPlayer() || e.getVisibilityMult() == 0.0) continue;
+			if (!e.isAttackable() || e.isHiddenToPlayer()
+				|| e.getVisibilityMult() == 0.0) continue;
+			// An ally is skipped unless Ctrl is down, which is the same rule the mouse
+			// applies; tryAttackParty re-checks it and refuses on its own too.
+			if (e.isAlliedWith(player) && !this.isForcingAttack(_state)) continue;
 			return this.tryAttackParty(_state, e);
 		}
 
@@ -2900,6 +3074,372 @@
 			return this.tryEnterLocation(_state, e);
 		}
 		return false;
+	}
+};
+
+// The journey itself (roadmap 3.1/3.2). Ordering the company to a town twenty tiles away
+// used to say one word — "Travelling" — and then nothing at all until it arrived: no
+// length, no time, no warning about what the line of march runs past, and no way to ask
+// how much was left. A sighted player reads all of that off the path the game draws and
+// off the sprite creeping along it.
+//
+// Three surfaces, one measurement:
+//   - every travel order the mod issues carries the route it just committed to;
+//   - G on the plain map answers "where am I going, and how much is left" at any moment;
+//   - Shift+G inside the map explorer measures the trip to the cursor WITHOUT ordering it,
+//     which is the question worth asking before spending two game days on the answer.
+//
+// The route comes from the same navigator call, with the same settings, that the order
+// itself uses, so what is measured is what will be walked. The time is party.onUpdate's
+// own arithmetic run over the tiles of that path instead of frame by frame. It is spoken
+// as an estimate on purpose: the sun sets on a long march and the night multiplier with
+// it, and following the clock through the route would mean simulating it.
+::UnseenBanner.WorldRoute <- {
+	m = {
+		// The destination of an order the mod issued: name, kind and tile. The engine
+		// remembers an entity target of its own in AutoEnterLocation and AutoAttack, but a
+		// bare hex sent from the map cursor has nowhere to live, so it is kept here.
+		Target = null,
+		// G press latch. The key has no vanilla binding on the map, but the engine still
+		// auto-repeats a held key into a stream of fresh presses.
+		Held = false
+	},
+	StatusKey = 17, // g on the plain map; inside the explorer g still sends the company
+	// How close a known hostile has to sit to the line of march before the order says so.
+	// Config with the rest of the tunables (5.1).
+	DangerTiles = 3,
+	function reset()
+	{
+		this.m.Target = null;
+		this.m.Held = false;
+	},
+	function clearTarget()
+	{
+		this.m.Target = null;
+	},
+	function setTarget(_name, _kind, _tile)
+	{
+		this.m.Target = { name = _name, kind = _kind, tile = _tile };
+	},
+	function handles(_code)
+	{
+		return _code == this.StatusKey;
+	},
+	// G answers "where am I going". Shift+G answers "what would going THERE cost", and
+	// "there" is whatever is focused: the cursor hex inside the map explorer, and the row
+	// under the cursor of any open list. Asked with no list up and nothing focused, it
+	// falls back to the plain status rather than dying silently.
+	//
+	// The list is deliberately left open, and the other readouts are only cleared on the
+	// status path: a preview is a question about the row the player is standing on, and
+	// closing the list to answer it would throw away his place in it.
+	function onPress(_state, _shift = false)
+	{
+		if (this.m.Held) return;
+		this.m.Held = true;
+
+		if (_shift)
+		{
+			local focused = this.focusedRow();
+			if (focused != null)
+			{
+				this.announceEntityPreview(_state, focused);
+				return;
+			}
+		}
+
+		::UnseenBanner.WorldStatus.reset();
+		::UnseenBanner.WorldSurvey.reset();
+		::UnseenBanner.WorldRegions.reset();
+		::UnseenBanner.WorldCursor.closeList();
+		this.announceStatus(_state);
+	},
+	function focusedRow()
+	{
+		local e = ::UnseenBanner.WorldSurvey.focusedEntity();
+		if (e != null) return e;
+		e = ::UnseenBanner.WorldRegions.focusedEntity();
+		if (e != null) return e;
+		return ::UnseenBanner.WorldCursor.focusedEntity();
+	},
+	function consumeRelease()
+	{
+		if (!this.m.Held) return false;
+		this.m.Held = false;
+		return true;
+	},
+	// The company's speed on one tile, in world units per second of game time, by the same
+	// arithmetic party.onUpdate applies frame by frame: the party-size penalty, the global
+	// multiplier, the terrain of the tile it stands on (a road overriding it, and never
+	// below plain ground), whatever the company's own origin and men add on that terrain,
+	// night, and a river. Night is read as it is right now, which is the main reason
+	// everything downstream is worded as an estimate.
+	function speedAt(_player, _tile)
+	{
+		if (_player == null || _tile == null) return 0.0;
+		local ms = ::Const.World.MovementSettings;
+		local table = ::Const.World.TerrainTypeSpeedMult;
+
+		local speed = _player.getBaseMovementSpeed();
+		speed = speed * (1.0 - ::Math.minf(0.5,
+			_player.getTroops().len() * ms.SlowDownPartyPerTroop));
+		speed = speed * ms.GlobalMult;
+
+		local terrain = _tile.Type >= 0 && _tile.Type < table.len() ? table[_tile.Type] : 1.0;
+		speed = speed * (_tile.HasRoad ? ::Math.maxf(terrain * ms.RoadMult, 1.0) : terrain);
+		speed = speed * ::World.Assets.getTerrainTypeSpeedMult(_tile.Type);
+
+		if (_player.isSlowerAtNight() && !::World.isDaytime()) speed = speed * ms.NighttimeMult;
+		if (_tile.HasRiver) speed = speed * ms.RiverMult;
+		return speed;
+	},
+	// Known hostiles: the parties in sight the survey would list as enemies, and the
+	// discovered locations that can be attacked — a bandit camp is exactly the thing worth
+	// not walking past. Both sets are already fog-filtered, so the warning can never point
+	// at something the player has not seen.
+	function collectHostiles(_player)
+	{
+		local out = [];
+		foreach( e in ::World.getAllEntitiesAtPos(_player.getPos(),
+			::UnseenBanner.WorldSurvey.ScanRadius) )
+		{
+			if (e == null || !e.isParty() || e.getID() == _player.getID()) continue;
+			if (e.getTile() == null || e.isHiddenToPlayer() || e.getVisibilityMult() <= 0.0)
+				continue;
+			if (!e.isAttackable() || e.isAlliedWithPlayer()) continue;
+			out.push(e);
+		}
+		foreach( l in ::World.EntityManager.getLocations() )
+		{
+			if (l == null || !l.isAlive() || !l.isActive() || l.getTile() == null) continue;
+			if (::UnseenBanner.isLandmark(l)) continue;
+			if (!l.isDiscovered() || l.isHiddenToPlayer() || !l.isAttackable()) continue;
+			out.push(l);
+		}
+		return out;
+	},
+	// Measure the trip from _from to _to. Returns semantics, never wording:
+	// kind is "here", "path", "direct" (unexplored ground, which the engine marches at in
+	// a straight line rather than routing through) or "none".
+	function analyse(_state, _from, _to)
+	{
+		local out = { kind = "none", tiles = 0, road = 0, river = 0, hours = -1,
+			dangerName = "", dangerDist = -1 };
+		if (_state == null || _from == null || _to == null) return out;
+		if (_from.isSameTileAs(_to))
+		{
+			out.kind = "here";
+			return out;
+		}
+
+		local nav = ::World.getNavigator();
+		local settings = nav.createSettings();
+		settings.ActionPointCosts = ::Const.World.TerrainTypeNavCost;
+		settings.RoadMult = 1.0 / ::Const.World.MovementSettings.RoadMult;
+		local path = nav.findPath(_from, _to, settings, 0);
+
+		// No route means the company will not walk one: for unexplored ground the engine
+		// marches straight at the target instead (world_state.onMouseInput, and
+		// WorldCursor.travel after it), and measuring a path nobody walks would be a lie.
+		if (path == null || path.isEmpty())
+		{
+			out.kind = _to.IsDiscovered ? "none" : "direct";
+			out.tiles = _from.getDistanceTo(_to);
+			return out;
+		}
+
+		// findPath hands back a walkable object, not a list: getCurrent reads the next
+		// waypoint and pop advances it, the way the map generator itself reads a road.
+		// This copy is ours to consume; the order issues its own.
+		local tiles = [];
+		while (path.getSize() >= 1)
+		{
+			local t = ::World.getTile(path.getCurrent());
+			if (t != null) tiles.push(t);
+			path.pop();
+		}
+		if (tiles.len() == 0)
+		{
+			out.kind = "none";
+			return out;
+		}
+
+		local player = _state.getPlayer();
+		local seconds = 0.0;
+		local prev = _from;
+		foreach( t in tiles )
+		{
+			// Vanilla charges the tile the party is standing ON while it crosses towards
+			// the next one, so each leg is paid at the speed of the tile it leaves.
+			local speed = this.speedAt(player, prev);
+			if (speed > 0.0)
+			{
+				local dx = t.Pos.X - prev.Pos.X;
+				local dy = t.Pos.Y - prev.Pos.Y;
+				seconds += ::Math.pow(dx * dx + dy * dy, 0.5) / speed;
+			}
+			// Roads and rivers are counted only where the player has been. The length of
+			// the march is on screen as a drawn line, but what the ground under the fog
+			// carries is not, and every other road readout in the mod is gated the same
+			// way (WorldSurvey.tileHasPath).
+			if (::UnseenBanner.WorldSurvey.tileHasPath(t, false)) out.road += 1;
+			if (t.IsDiscovered && t.HasRiver) out.river += 1;
+			prev = t;
+		}
+
+		out.kind = "path";
+		out.tiles = tiles.len();
+		local perDay = ::World.getTime().SecondsPerDay;
+		if (perDay > 0) out.hours = (seconds / perDay * 24.0 + 0.5).tointeger();
+
+		this.findDanger(player, tiles, out);
+		return out;
+	},
+	// The known hostile that sits closest to the line of march, if any comes within
+	// DangerTiles of it. Only the nearest is reported: this rides on the back of an order
+	// cue, and a list of everything near the road would bury the order itself.
+	function findDanger(_player, _tiles, _out)
+	{
+		if (_player == null) return;
+		foreach( h in this.collectHostiles(_player) )
+		{
+			local tile = h.getTile();
+			local best = -1;
+			foreach( t in _tiles )
+			{
+				local d = tile.getDistanceTo(t);
+				if (best < 0 || d < best) best = d;
+				if (best == 0) break;
+			}
+			if (best < 0 || best > this.DangerTiles) continue;
+			if (_out.dangerDist >= 0 && best >= _out.dangerDist) continue;
+			_out.dangerDist = best;
+			_out.dangerName = h.getName();
+		}
+	},
+	// "kind|tiles|road|river|hours|dangerDist|dangerName", the name last so a stray
+	// separator inside it can only ever truncate itself.
+	function pack(_r)
+	{
+		return _r.kind + "|" + _r.tiles + "|" + _r.road + "|" + _r.river + "|" + _r.hours
+			+ "|" + _r.dangerDist + "|" + _r.dangerName;
+	},
+	// One call for the order cues: measure from the company to _tile and hand back the
+	// packed route, or an empty string when there is nothing worth saying.
+	function describe(_state, _tile)
+	{
+		local player = _state != null ? _state.getPlayer() : null;
+		local from = player != null ? player.getTile() : null;
+		if (from == null || _tile == null) return "";
+		local route = this.analyse(_state, from, _tile);
+		if (route.kind == "here") return "";
+		return this.pack(route);
+	},
+	// G: where the company is going and how much of it is left. The mod's own order is
+	// preferred because it is the only one that knows a bare hex by name; failing that the
+	// engine's own two targets are read, so a march ordered by a contract or by the mouse
+	// answers too.
+	function announceStatus(_state)
+	{
+		local player = _state != null ? _state.getPlayer() : null;
+		if (player == null) return;
+
+		local moving = player.hasPath() || player.m.Destination != null;
+		if (!moving)
+		{
+			this.m.Target = null;
+			::UnseenBanner.sendMessage("interrupt", "", "world.route.status.none");
+			return;
+		}
+
+		// A pursued party is a moving target: measuring a route to where it stands now
+		// would be out of date before the sentence ended, so it gets distance alone.
+		local chased = _state.m.AutoAttack;
+		if (chased != null && !chased.isNull() && chased.isAlive())
+		{
+			local dist = player.getTile().getDistanceTo(chased.getTile());
+			::UnseenBanner.sendMessage("interrupt", chased.getName(),
+				dist == 1 ? "world.route.status.pursuing.one"
+					: "world.route.status.pursuing", "" + dist);
+			return;
+		}
+
+		local name = "";
+		local tile = null;
+		if (this.m.Target != null && this.m.Target.tile != null)
+		{
+			name = this.m.Target.name;
+			tile = this.m.Target.tile;
+		}
+		else
+		{
+			local entering = _state.m.AutoEnterLocation;
+			if (entering != null && !entering.isNull() && entering.isAlive())
+			{
+				name = entering.getName();
+				tile = entering.getTile();
+			}
+		}
+
+		if (tile == null)
+		{
+			::UnseenBanner.sendMessage("interrupt", "", "world.route.status.unnamed");
+			return;
+		}
+
+		::UnseenBanner.sendRouted("interrupt", name,
+			name != "" ? "world.route.status" : "world.route.status.unnamed", null, null,
+			this.describe(_state, tile));
+	},
+	// Shift+Enter on a list row: the same question Shift+G asks of a map hex, asked of a
+	// row instead — and it is the row that knows whether the answer can be a route at all.
+	function announceEntityPreview(_state, _entity)
+	{
+		if (_entity == null || !_entity.isAlive() || _entity.getTile() == null)
+		{
+			::UnseenBanner.sendMessage("interrupt", "", "world.interact.gone");
+			return;
+		}
+
+		local player = _state != null ? _state.getPlayer() : null;
+		local from = player != null ? player.getTile() : null;
+		if (from == null) return;
+
+		// A party walks out from under any route measured to it, so it gets the one figure
+		// that stays true for a moment: how far off it stands right now.
+		if (_entity.isParty())
+		{
+			local dist = from.getDistanceTo(_entity.getTile());
+			::UnseenBanner.sendMessage("interrupt", _entity.getName(),
+				dist == 1 ? "world.route.preview.party.one" : "world.route.preview.party",
+				"" + dist);
+			return;
+		}
+
+		local kind = ::UnseenBanner.isLandmark(_entity)
+			? "landmark" : (_entity.isEnterable() ? "settlement" : "location");
+		this.announcePreview(_state, _entity.getTile(), _entity.getName(), kind);
+	},
+	// Shift+G in the map explorer: what the trip to the cursor would cost, without
+	// ordering it. The same measurement the order would have carried, asked first.
+	function announcePreview(_state, _tile, _name, _kind)
+	{
+		if (_tile == null) return;
+		local player = _state != null ? _state.getPlayer() : null;
+		local from = player != null ? player.getTile() : null;
+		if (from == null) return;
+		if (from.isSameTileAs(_tile))
+		{
+			::UnseenBanner.sendMessage("interrupt", "", "world.route.preview.here");
+			return;
+		}
+
+		// One category for both: the companion names the target by the place standing on
+		// the hex when there is one and by the ground itself when there is not, exactly as
+		// the travel cue does.
+		::UnseenBanner.sendRouted("interrupt", _name, "world.route.preview",
+			_name != "" ? _kind : "" + _tile.Type, null,
+			this.pack(this.analyse(_state, from, _tile)));
 	}
 };
 
@@ -2988,6 +3528,11 @@
 	function isListActive()
 	{
 		return this.m.ListActive;
+	},
+	function focusedEntity()
+	{
+		if (!this.m.ListActive || this.m.Items == null || this.m.Items.len() == 0) return null;
+		return this.m.Items[this.m.ItemIndex].entity;
 	},
 	// The mode key is always ours. With the mode on the cursor owns the letter cluster, X
 	// and G; with it off V and X, which both read the company's own tile — V as a list, X
@@ -3078,7 +3623,7 @@
 
 		if (this.m.ListActive && _code == this.InteractKey)
 		{
-			this.activate(_state);
+			this.activate(_state, _shift);
 			return;
 		}
 
@@ -3109,7 +3654,15 @@
 
 		if (_code == this.TravelKey)
 		{
-			this.travel(_state);
+			// G commits the company, Shift+G only asks what committing would cost.
+			if (_shift)
+			{
+				local place = this.findPlace(this.m.Tile);
+				::UnseenBanner.WorldRoute.announcePreview(_state, this.m.Tile,
+					place != null ? place.e.getName() : "",
+					place != null ? place.kind : "");
+			}
+			else this.travel(_state);
 			return;
 		}
 
@@ -3211,6 +3764,8 @@
 
 		local from = player.getTile();
 		if (from == null) return;
+		// Measured before the order, while the company still stands at the start of it.
+		local packed = ::UnseenBanner.WorldRoute.describe(state, this.m.Tile);
 		if (from.isSameTileAs(this.m.Tile))
 		{
 			::UnseenBanner.sendMessage("interrupt", "", "world.cursor.travel.here");
@@ -3274,11 +3829,14 @@
 		}
 
 		local place = this.findPlace(this.m.Tile);
-		::UnseenBanner.sendMessage("interrupt", place != null ? place.e.getName() : "",
+		::UnseenBanner.WorldRoute.setTarget(place != null ? place.e.getName() : "",
+			place != null ? place.kind : "", this.m.Tile);
+		::UnseenBanner.sendRouted("interrupt", place != null ? place.e.getName() : "",
 			"world.cursor.travel", "" + this.m.Tile.Type,
 			(place != null ? place.kind : "") + "|"
 				+ ::UnseenBanner.WorldSurvey.posDetail(from, this.m.Tile) + "|"
-				+ (this.m.Tile.IsDiscovered ? "0" : "1"));
+				+ (this.m.Tile.IsDiscovered ? "0" : "1"),
+			packed);
 	},
 	// The settlement or location standing on _tile as { e, kind }, or null. The
 	// EntityManager lists are walked rather than the position query the company's step
@@ -3550,7 +4108,7 @@
 	// Enter on a place or party row: the same AutoAttack / AutoEnterLocation funnels the B
 	// survey and a mouse click use. A successful order closes the list so map input is free
 	// again; a stale row keeps it open after its explanatory cue.
-	function activate(_state)
+	function activate(_state, _shift = false)
 	{
 		if (this.m.Items == null || this.m.Items.len() == 0) return;
 		local it = this.m.Items[this.m.ItemIndex];
@@ -3561,6 +4119,12 @@
 		}
 
 		local state = _state != null ? _state : ::World.State;
+		// Shift measures the trip and leaves the list up; plain Enter orders it.
+		if (_shift)
+		{
+			::UnseenBanner.WorldRoute.announceEntityPreview(state, it.entity);
+			return;
+		}
 		if (::UnseenBanner.WorldEnter.tryInteract(state, it.entity)) this.closeList(false);
 	},
 	function announceItem()
@@ -3603,6 +4167,15 @@
 		this.m.Held = false;
 		return true;
 	},
+	// Who crossed the ground in sight, and in which directions — not how many prints
+	// there are. The count this used to report was the number of live footprint TYPES
+	// summed over the visible tiles, which is one party crossing three hexes and three
+	// parties crossing one saying the same "3 tracks to the northeast": a number that
+	// could not be acted on. Which party it was decides everything (a caravan is an
+	// opportunity, an orc warband is a reason to turn around), and the mod already words
+	// footprint types for the tile readout, gated exactly as vanilla gates them — the
+	// exact party only with a Lookout in the retinue, the four sprite families otherwise.
+	// The sweep already knew the types and threw them away; this keeps them.
 	function announce(_state)
 	{
 		local player = _state != null ? _state.getPlayer() : null;
@@ -3613,8 +4186,10 @@
 			return;
 		}
 
-		local counts = [0, 0, 0, 0, 0, 0];
-		local here = 0;
+		// type -> set of hex directions it was found in, and the types on the company's
+		// own hex, which is a direction of its own with its own wording.
+		local dirsByType = {};
+		local hereTypes = {};
 		local radius = player.getVisionRadius();
 		local radiusSq = radius * radius;
 		local origin = player.getPos();
@@ -3638,11 +4213,21 @@
 				: [];
 			if (tracks.len() > 0)
 			{
-				if (tile.isSameTileAs(playerTile)) here += tracks.len();
+				if (tile.isSameTileAs(playerTile))
+				{
+					foreach( t in tracks ) hereTypes[t] <- true;
+				}
 				else
 				{
 					local dir = playerTile.getDirectionTo(tile);
-					if (dir >= 0 && dir < counts.len()) counts[dir] += tracks.len();
+					if (dir >= 0 && dir < 6)
+					{
+						foreach( t in tracks )
+						{
+							if (!(t in dirsByType)) dirsByType[t] <- {};
+							dirsByType[t][dir] <- true;
+						}
+					}
 				}
 			}
 
@@ -3656,13 +4241,40 @@
 			}
 		}
 
-		local packed = "" + here + "|";
-		for( local d = 0; d < counts.len(); d += 1 )
+		// Sorted so two sweeps of the same ground read in the same order; Squirrel makes
+		// no promise about the order a table iterates in.
+		local hereList = "";
+		foreach( t in this.sortedKeys(hereTypes) )
 		{
-			if (d > 0) packed += ",";
-			packed += counts[d];
+			if (hereList != "") hereList += ",";
+			hereList += t;
 		}
-		::UnseenBanner.sendMessage("interrupt", "", "world.tracks.summary", packed);
+
+		local entries = "";
+		foreach( t in this.sortedKeys(dirsByType) )
+		{
+			local dirs = "";
+			for( local d = 0; d < 6; d += 1 )
+			{
+				if (!(d in dirsByType[t])) continue;
+				if (dirs != "") dirs += ",";
+				dirs += d;
+			}
+			if (entries != "") entries += ";";
+			entries += t + ":" + dirs;
+		}
+
+		// "lookout|here types|type:dirs;..." — the same shape the tile readout packs its
+		// trails in, so the companion names a party the one way it knows how.
+		::UnseenBanner.sendMessage("interrupt", "", "world.tracks.summary",
+			::UnseenBanner.WorldCursor.lookoutFlag() + "|" + hereList + "|" + entries);
+	},
+	function sortedKeys(_table)
+	{
+		local keys = [];
+		foreach( k, v in _table ) keys.push(k);
+		keys.sort();
+		return keys;
 	}
 };
 
@@ -3932,6 +4544,14 @@
 	{
 		return this.m.Detail != null;
 	},
+	// Only a place inside a region detail is a destination; a region row itself is an
+	// area, not somewhere the company can be sent.
+	function focusedEntity()
+	{
+		if (!this.m.Active || !this.inDetail()) return null;
+		if (this.m.Detail == null || this.m.Detail.len() == 0) return null;
+		return this.m.Detail[this.m.DetailIndex].entity;
+	},
 	function handles(_code)
 	{
 		if (!this.m.Active) return false;
@@ -4095,6 +4715,21 @@
 		local n = this.Sections.len();
 		return this.Sections[((at + _step) % n + n) % n];
 	},
+	// Where the company stands on the map as a whole, in ninths. Region names are local by
+	// nature — they answer "which area", never "which end of the world" — and the coarse
+	// answer is what a sighted player takes from the camera sitting against an edge of the
+	// map. Low Y is south: vanilla tests the desert with SquareCoords.Y < mapSize.Y * 0.2.
+	function worldQuadrant(_tile)
+	{
+		local size = ::World.getMapSize();
+		if (size == null || size.X <= 0 || size.Y <= 0 || _tile == null) return "";
+		local fx = _tile.SquareCoords.X * 1.0 / size.X;
+		local fy = _tile.SquareCoords.Y * 1.0 / size.Y;
+		local ns = fy < 0.34 ? "south" : (fy > 0.66 ? "north" : "");
+		local ew = fx < 0.34 ? "west" : (fx > 0.66 ? "east" : "");
+		if (ns == "" && ew == "") return "center";
+		return ns + ew;
+	},
 	function openList(_section, _state)
 	{
 		local state = _state != null ? _state : ::World.State;
@@ -4173,7 +4808,8 @@
 		});
 
 		local items = [];
-		items.push(this.item("world.regions.screen", "", _section, "" + records.len()));
+		items.push(this.item("world.regions.screen", "", _section,
+			records.len() + "|" + this.worldQuadrant(playerTile)));
 		foreach( r in records )
 		{
 			items.push(this.item("world.regions.item", r.name, "" + r.type,
@@ -4217,7 +4853,7 @@
 		this.reset();
 		if (_announce) ::UnseenBanner.sendMessage("interrupt", "", "world.regions.closed");
 	},
-	function onKey(_code, _state = null)
+	function onKey(_code, _state = null, _shift = false)
 	{
 		if (!this.m.Active) return;
 
@@ -4255,6 +4891,13 @@
 				return;
 			}
 			local state = _state != null ? _state : ::World.State;
+			// Shift measures the trip instead of ordering it, as it does on every other
+			// list that can send the company somewhere.
+			if (_shift)
+			{
+				::UnseenBanner.WorldRoute.announceEntityPreview(state, it.entity);
+				return;
+			}
 			if (::UnseenBanner.WorldEnter.tryInteract(state, it.entity))
 			{
 				this.reset();
@@ -13234,10 +13877,10 @@
 		["combat.inspect"] = ["move", "details", "close"],
 		["combat.ground"] = ["move", "take", "close"],
 		["combat.result"] = ["move", "activate", "details", "lootall", "repeat"],
-		["world"] = ["move", "march", "brake", "enter", "region", "regions", "places", "parties",
+		["world"] = ["move", "march", "brake", "enter", "route", "region", "regions", "places", "parties",
 			"tracks", "roads", "status", "explorer", "camp", "campdetails", "sheet", "obituary",
 			"relations", "retinue", "menu"],
-		["world.explorer"] = ["move", "recenter", "bearing", "region", "list", "travel", "leave"],
+		["world.explorer"] = ["move", "recenter", "bearing", "region", "list", "travel", "preview", "leave"],
 		["world.survey"] = ["move", "details", "activate", "pages", "close"],
 		["world.regions"] = ["move", "sections", "details", "activate", "close"],
 		["world.status"] = ["move", "sections", "ambition", "contract", "close"],
@@ -13718,6 +14361,33 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 	if (::UnseenBanner.WorldStatus.isActive()) return "world.status";
 	return "world";
 }
+
+// Shift for a key that acts on its RELEASE. The engine delivers modifiers as key events
+// of their own, so a player who lets go of Shift first turns a deliberate Shift+Enter into
+// a plain Enter — and on a travel list that is the difference between asking what a journey
+// costs and committing the company to it. The modifier is therefore captured on the key's
+// own press and read back when its release lands. WorldSurvey already does exactly this for
+// B; this is the same trick, shared by every list that needs it.
+::UnseenBanner.ShiftLatch <- {
+	m = {
+		Held = {}
+	},
+	function capture(_code, _shift)
+	{
+		this.m.Held[_code] <- _shift;
+	},
+	function consume(_code)
+	{
+		if (!(_code in this.m.Held)) return false;
+		local shift = this.m.Held[_code];
+		delete this.m.Held[_code];
+		return shift;
+	},
+	function reset()
+	{
+		this.m.Held = {};
+	}
+};
 
 ::UnseenBanner.KeyGate <- {
 	m = {
@@ -14416,6 +15086,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		::UnseenBanner.ContractObjectives.reset();
 		::UnseenBanner.WorldSurvey.reset();
 		::UnseenBanner.WorldRegions.resetWorld();
+		::UnseenBanner.WorldRoute.reset();
 		::UnseenBanner.WorldDiscovery.reset();
 		::UnseenBanner.WorldBattle.reset();
 		::UnseenBanner.WorldCamp.reset();
@@ -14444,6 +15115,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		::UnseenBanner.ContractObjectives.reset();
 		::UnseenBanner.WorldSurvey.reset();
 		::UnseenBanner.WorldRegions.resetWorld();
+		::UnseenBanner.WorldRoute.reset();
 		::UnseenBanner.WorldDiscovery.reset();
 		::UnseenBanner.WorldBattle.reset();
 		::UnseenBanner.WorldCamp.reset();
@@ -14472,6 +15144,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		::UnseenBanner.ContractObjectives.reset();
 		::UnseenBanner.WorldSurvey.reset();
 		::UnseenBanner.WorldRegions.resetWorld();
+		::UnseenBanner.WorldRoute.reset();
 		::UnseenBanner.WorldDiscovery.reset();
 		::UnseenBanner.WorldBattle.reset();
 		::UnseenBanner.WorldCamp.reset();
@@ -15206,7 +15879,14 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 			else if (_key.getState() == 0)
 			{
 				if (onPress) ::UnseenBanner.KeyGate.release(code);
-				else ::UnseenBanner.WorldRegions.onKey(code, this);
+				else ::UnseenBanner.WorldRegions.onKey(code, this,
+					::UnseenBanner.ShiftLatch.consume(code));
+			}
+			else if (_key.getState() == 1)
+			{
+				// V and Enter act on their release; Shift has to be remembered from the
+				// press or letting go of it first would silently change what they mean.
+				::UnseenBanner.ShiftLatch.capture(code, (_key.getModifier() & 1) != 0);
 			}
 			return true;
 		}
@@ -15356,6 +16036,27 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 			return true;
 		}
 
+		// G with the explorer off: where the company is going and how much of it is left.
+		// The explorer claims the same key while its mode is on (it sends the company to
+		// the cursor), and its block runs first, so this only ever sees the plain map.
+		// Acted on the press and latched until the release, like every other one-shot
+		// readout; the key has no vanilla binding here but the engine still repeats it.
+		if (::UnseenBanner.WorldRoute.handles(code)
+			&& (mapFree || ::UnseenBanner.WorldRoute.m.Held))
+		{
+			if (_key.getState() == 1 && mapFree)
+			{
+				// The readouts are closed by onPress itself, and only when it is answering
+				// about the company rather than about a row of an open list.
+				::UnseenBanner.WorldRoute.onPress(this, (_key.getModifier() & 1) != 0);
+			}
+			else if (_key.getState() == 0)
+			{
+				::UnseenBanner.WorldRoute.consumeRelease();
+			}
+			return true;
+		}
+
 		if (mapFree && ::UnseenBanner.WorldStatus.handles(code))
 		{
 			if (_key.getState() == 0)
@@ -15397,6 +16098,11 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		if (mapFree && ::UnseenBanner.WorldSurvey.handles(code))
 		{
 			local onPress = ::UnseenBanner.WorldSurvey.handlesOnPress(code);
+			// See the region list: a release-driven key has to remember its own modifier.
+			if (_key.getState() == 1 && !onPress)
+			{
+				::UnseenBanner.ShiftLatch.capture(code, (_key.getModifier() & 1) != 0);
+			}
 			if (_key.getState() == 1 && onPress)
 			{
 				if (::UnseenBanner.KeyGate.shouldFire(code, this.Time.getRealTimeF()))
@@ -15416,7 +16122,8 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 					// V and Enter remain release-driven: both can change modal/action
 					// state, so their press must never immediately leak into that state.
 					::UnseenBanner.WorldStatus.reset();
-					::UnseenBanner.WorldSurvey.onKey(code, this);
+					::UnseenBanner.WorldSurvey.onKey(code, this,
+						::UnseenBanner.ShiftLatch.consume(code));
 				}
 			}
 
@@ -15550,10 +16257,12 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		::UnseenBanner.KeyHelp.close(false);
 		::UnseenBanner.Options.close(false);
 		::UnseenBanner.KeyGate.reset();
+		::UnseenBanner.ShiftLatch.reset();
 		::UnseenBanner.WorldTracks.reset();
 		::UnseenBanner.WorldRoads.reset();
 		::UnseenBanner.WorldRegion.reset();
 		::UnseenBanner.WorldRegions.reset();
+		::UnseenBanner.WorldRoute.reset();
 		// A battle starting clears the party's world path, so drop any in-flight world
 		// march here — otherwise Pending would be left stale and fire a spurious
 		// "Stopped" (or resume the march) on returning to the map.
