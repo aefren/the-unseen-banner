@@ -2311,7 +2311,11 @@
 	function announceDetails(_state)
 	{
 		local category;
-		if (_state.World.Assets.isCamping())
+		// ::World, not _state.World: only a bare `this` falls back to the root table, so
+		// indexing the state instance for an engine global throws "the index 'World' does
+		// not exist" — which is what Shift+T did, and it took the game down with it.
+		// isCampingAllowed below is a real world_state method and stays on the instance.
+		if (::World.Assets.isCamping())
 			category = "world.camp.info.on";
 		else if (!_state.isCampingAllowed())
 			category = "world.camp.info.unavailable";
