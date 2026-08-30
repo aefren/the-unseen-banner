@@ -258,7 +258,8 @@ accident.
 | Z | Read the named region and the company's position within it — for example, “East of Glaucious Domain” |
 | F2 | Two categories, switched with Page Down/Page Up. **Company status** has day and time, brothers, crowns with daily wages and days covered, food, supplies with total repair time, medicine with total healing time and cost, active contract with objectives, and ambition; Enter cancels the focused contract or ambition after its native confirmation. **Wounded brothers** lists each affected man with missing health, light-wound recovery and every temporary injury's remaining day or day range |
 | F1 | The keys that work right here (see above) |
-| B | Known places: settlements, locations and landmarks. Every row includes the place's position within its named region, and a settlement row also names its owning faction. Page Down/Page Up switch category, V opens details, Enter travels there or enters, B closes |
+| B | Known places: settlements, locations and landmarks. Every row includes the place's position within its named region, and a settlement row also names its owning faction. Page Down/Page Up switch category, V opens details (V or Escape closes them), N opens what lies around the focused place, Enter travels there or enters, B closes |
+| N | Inside `B` or `Shift+B`: the settlements around the focused place, measured from **it** and not from the company. Escape goes back a step, V opens a neighbour's details (see below) |
 | Shift+B | The parties currently in sight, same navigation |
 | Shift+F | Count the tracks currently inside the company's vision and group them by direction; plain F keeps its native show/hide-tracking action |
 | Shift+R | Count the discovered road segments currently inside the company's vision and group them by direction; plain R still opens factions and relations |
@@ -324,6 +325,46 @@ A region is only ever named on ground the company has already explored. The map
 tiles keep their region under fog of war, so without this the `M` cursor could
 name an area the map has not yet shown; an unexplored hex now answers
 “Unexplored ground, no region known.” instead.
+
+**Which towns lie near which (N).** Everything above is measured from where the
+company is standing, and so it is true only until the next march. A sighted
+player also reads something off the map that never changes: that these two towns
+sit beside each other, and that the road between them runs through that third
+one. `N`, on any row of `B` or `Shift+B`, answers that question about the focused
+place instead of about the company:
+
+> *Around Ravensburg. 6 settlements nearby. Up and Down to review, N to move on
+> to one of them, V for details, Escape to go back.*
+> *Kirchdorf, Northern Kingdom. To the west of Ravensburg. 9 tiles, 7 of them by
+> road, about 6 hours away.*
+
+Bearings are compass directions here, not the clock face the rest of the mod uses,
+because there is nobody standing between two towns to face anything. The tile
+count is the length of the real route, not a straight line, so a town behind a
+mountain range reads as far even when it looks close — and two towns with no land
+route between them say so outright.
+
+`N` again on one of those neighbours moves the list onto **that** town and lists
+what surrounds it, which is how a chain of towns is followed across the map
+without ever moving the company; `Escape` walks back out the same way, one town at
+a time, and says "Neighbours closed." when there is no town left to go back to.
+`V` keeps the meaning it has everywhere else — the focused town's details — and
+doubles as the way out only on the header row, which is the one row with no town
+under it. `Enter` still travels to the focused town and `Shift+Enter` still
+measures that trip from the company, so a bridge town found this way can be
+marched to on the spot.
+
+`Escape` inside these sub-lists is not free: the world map's Escape belongs to
+MSU, whose key handling wraps the mod's from the outside. It is claimed by
+declining the one call MSU makes before deciding — and only for the single
+keystroke, so the pause menu still opens from `Escape` anywhere else, including
+the top level of `B`.
+
+The anchor does not have to be a town: `N` on a bandit camp or a roaming warband
+answers "which town is that near", which is how a sighted player would describe
+where it is. Only settlements are ever listed, and only ones already discovered;
+the road is counted only where the company has been, so nothing here shows more
+of the map than the screen does.
 
 ### Settlements
 

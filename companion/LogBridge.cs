@@ -306,6 +306,8 @@ namespace TheUnseenBanner.Companion
                     "world.survey.places.screen" => ComposeSurveyPlacesScreen(valor, detalle),
                     "world.survey.parties.screen" => ComposeSurveyPartiesScreen(detalle),
                     "world.survey.item" => ComposeSurveyItem(texto, valor, detalle),
+                    "world.near.screen" => ComposeNearScreen(texto, detalle),
+                    "world.near.item" => ComposeNearItem(texto, valor, detalle),
                     "world.regions.screen" => ComposeRegionsScreen(valor, detalle),
                     "world.regions.item" => ComposeRegionsItem(texto, valor, detalle),
                     "world.regions.detail.screen"
@@ -2449,7 +2451,8 @@ namespace TheUnseenBanner.Companion
         /// localized game name; valor is the kind (ally/enemy/neutral party, settlement,
         /// location, landmark); detalle starts with the "dist|dir" pair shared with the
         /// tactical tile readout, then the region name and sector every place row carries.
-        /// Only settlement rows fill the faction between them. Landmarks get their own
+        /// Only settlement rows fill the faction between them, and only they close the
+        /// pack with how the place stands with the company. Landmarks get their own
         /// approach-only action hint because travelling to one does not attempt to enter
         /// it.</summary>
         private static string ComposeSurveyItem(string name, string kind, string detail)
@@ -2464,6 +2467,10 @@ namespace TheUnseenBanner.Companion
             string region = ComposeRegion(
                 p.Length > 3 ? p[3] : "",
                 p.Length > 4 ? p[4] : "");
+            // Vanilla's own word for the standing, "Hostile" through "Allied". One word
+            // and no figure: the row is walked, not studied, and V still has the faction
+            // it belongs to and the number behind it.
+            string relation = p.Length > 5 ? p[5] : "";
 
             // The places screen already announces its category, so repeating
             // "Settlement", "Location" or "Landmark" on every row only delays the
@@ -2474,9 +2481,9 @@ namespace TheUnseenBanner.Companion
                 "enemy" => L10n.F("world.survey.item.enemy", name),
                 "ally" => L10n.F("world.survey.item.ally", name),
                 "neutral" => L10n.F("world.survey.item.neutral", name),
-                "settlement" => faction.Length > 0
+                "settlement" => AppendRelation(faction.Length > 0
                     ? L10n.F("world.survey.item.settlement.owned.in_category", name, faction)
-                    : name,
+                    : name, relation),
                 "landmark" => name,
                 _ => name,
             };
@@ -2499,6 +2506,58 @@ namespace TheUnseenBanner.Companion
             if (region.Length > 0) parts.Add(region);
             if (position.Length > 0) parts.Add(position + ".");
             if (action.Length > 0) parts.Add(action);
+            return string.Join(" ", parts);
+        }
+
+        /// <summary>The standing tacked onto a settlement row, after its name and the
+        /// house whose banner flies over it. Its own helper so a translation can punctuate
+        /// or reorder the pair instead of being handed a comma it cannot move.</summary>
+        private static string AppendRelation(string head, string relation)
+        {
+            return relation.Length > 0
+                ? L10n.F("world.survey.item.settlement.relation", head, relation)
+                : head;
+        }
+
+        /// <summary>Compose the header of the nearby list: the place the whole list is
+        /// measured from, how many settlements it found around it, and only then the keys.
+        /// An anchor with no known neighbour still opens a list of one row, so the way out
+        /// is the same key it always is.</summary>
+        private static string ComposeNearScreen(string anchor, string countText)
+        {
+            if (!int.TryParse(countText, out int count)) count = 0;
+            if (count == 0) return L10n.F("world.near.screen.empty", anchor);
+            return count == 1
+                ? L10n.F("world.near.screen.one", anchor)
+                : L10n.F("world.near.screen", anchor, count);
+        }
+
+        /// <summary>Compose one neighbour. texto is the settlement's own name, valor the
+        /// faction whose banner the map hangs on it, and detalle packs
+        /// "compass|anchor|relation": the bearing measured FROM the anchor, which is the
+        /// half of this window that stays true after the company marches somewhere else,
+        /// and the same one-word standing the B rows carry.
+        ///
+        /// The row deliberately counts no distance of its own. The journey rides in the
+        /// route field and is appended by AppendRouteHint like any other measured trip, so
+        /// the figure the player hears is the length of the road actually walked — a
+        /// straight-line count beside it would be a second, smaller number for the same
+        /// pair of towns.</summary>
+        private static string ComposeNearItem(string name, string faction, string detail)
+        {
+            string[] p = detail.Split('|');
+            string dir = p.Length > 0 ? p[0] : "";
+            string anchor = p.Length > 1 ? p[1] : "";
+            string relation = p.Length > 2 ? p[2] : "";
+
+            string head = AppendRelation(faction.Length > 0
+                ? L10n.F("world.survey.item.settlement.owned.in_category", name, faction)
+                : name, relation);
+
+            var parts = new List<string> { head + "." };
+            if (dir.Length > 0 && anchor.Length > 0)
+                parts.Add(L10n.F("world.near.bearing",
+                    L10n.T("world.regions.compass." + dir), anchor));
             return string.Join(" ", parts);
         }
 

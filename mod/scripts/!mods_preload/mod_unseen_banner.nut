@@ -1267,10 +1267,20 @@
 		// holds its flattened tooltip as its own navigable sub-list. The survey list and
 		// its index are kept underneath so V again restores exactly where the player was.
 		Detail = null,
-		DetailIndex = 0
+		DetailIndex = 0,
+		// Nearby mode: when non-null, N has anchored the list on a place and Near holds
+		// the settlements around IT. Anchor is the entity everything on those rows is
+		// measured from; Stack remembers the anchors walked through so V backs out the
+		// way the player came in. Mutually exclusive with Detail.
+		Near = null,
+		NearIndex = 0,
+		NearAnchor = null,
+		NearStack = null
 	},
 	ToggleKey = 12, // b
 	InspectKey = 32, // v -> inspect the focused entity (toggles the detail sub-list)
+	NearKey = 24, // n -> the settlements around the focused entity (see openNear)
+	CancelKey = 41, // escape -> leave the current sub-list (only claimed inside one)
 	InteractKey = 39, // enter -> pursue/enter the focused world entity
 	MoveKeys = {
 		[49] = "up",
@@ -1285,6 +1295,10 @@
 		[46] = -1, // Page Up
 		[47] = 1   // Page Down
 	},
+	// How many neighbours one anchor lists. Six is about what fits in a mental map before
+	// the far end stops meaning anything: the point of the list is the ring of towns a
+	// place trades and travels with, not every settlement on the map sorted again.
+	NearCount = 6,
 	// Radius of the party scan, in world units. 400 is the wide sweep the event and
 	// ambition managers use to find nearby parties (event_manager.nut), comfortably
 	// past the player's own vision radius; the isHiddenToPlayer filter below is what
@@ -1298,11 +1312,18 @@
 	{
 		return this.m.ToggleHeld;
 	},
+	// Escape is claimed only from inside a sub-list. At the top level of the survey it
+	// stays vanilla's (MSU's, really) and opens the pause menu, as it always has.
+	function ownsCancel()
+	{
+		return this.m.Active && (this.inDetail() || this.inNear());
+	},
 	function handles(_code)
 	{
 		return _code == this.ToggleKey
-			|| (this.m.Active && (_code == this.InspectKey
+			|| (this.m.Active && (_code == this.InspectKey || _code == this.NearKey
 				|| _code == this.InteractKey || _code in this.MoveKeys
+				|| (_code == this.CancelKey && this.ownsCancel())
 				|| (this.m.Mode == "places" && _code in this.SectionKeys)));
 	},
 	function handlesOnPress(_code)
@@ -1321,6 +1342,7 @@
 		this.m.ToggleShift = false;
 		this.m.Detail = null;
 		this.m.DetailIndex = 0;
+		this.clearNear();
 	},
 	// Capture Shift on B press and act on B release. The engine reports modifiers on
 	// each key event independently, so remembering the press prevents releasing Shift
@@ -1343,16 +1365,55 @@
 	{
 		return this.m.Detail != null;
 	},
-	// The entity the list is focused on, whichever level it is on: a detail sub-list
-	// describes the row underneath it, so that row is still the answer.
+	function inNear()
+	{
+		return this.m.Near != null;
+	},
+	// The three levels this window can stand on, resolved in one place: the tooltip
+	// sub-list, the nearby sub-list, and the survey list underneath both.
+	function activeList()
+	{
+		if (this.inDetail()) return this.m.Detail;
+		if (this.inNear()) return this.m.Near;
+		return this.m.Items;
+	},
+	function activeIndex()
+	{
+		if (this.inDetail()) return this.m.DetailIndex;
+		if (this.inNear()) return this.m.NearIndex;
+		return this.m.ItemIndex;
+	},
+	function setActiveIndex(_idx)
+	{
+		if (this.inDetail()) this.m.DetailIndex = _idx;
+		else if (this.inNear()) this.m.NearIndex = _idx;
+		else this.m.ItemIndex = _idx;
+	},
+	// The row every action works on: the deepest level that holds places, which is the
+	// nearby list when one is open and the survey list otherwise. A tooltip sub-list is
+	// skipped deliberately — it describes the row underneath it, so that row stays the
+	// target while inspecting, whichever of the two levels it came from.
+	function focusedItem()
+	{
+		if (!this.m.Active) return null;
+		local items = this.inNear() ? this.m.Near : this.m.Items;
+		local idx = this.inNear() ? this.m.NearIndex : this.m.ItemIndex;
+		if (items == null || items.len() == 0) return null;
+		if (idx < 0 || idx >= items.len()) return null;
+		return items[idx];
+	},
 	function focusedEntity()
 	{
-		if (!this.m.Active || this.m.Items == null || this.m.Items.len() == 0) return null;
-		return this.m.Items[this.m.ItemIndex].entity;
+		local it = this.focusedItem();
+		return it != null ? it.entity : null;
 	},
+	// ruta carries a measured journey the companion appends to the row, and is filled in
+	// only when the row takes focus: measuring every neighbour up front would pay for
+	// paths the player never listens to (see announceItem).
 	function item(_cat, _texto = "", _valor = "", _detalle = "", _entity = null)
 	{
-		return { cat = _cat, texto = _texto, valor = _valor, detalle = _detalle, entity = _entity };
+		return { cat = _cat, texto = _texto, valor = _valor, detalle = _detalle,
+			entity = _entity, ruta = null };
 	},
 	// Distance in hex tiles and the clock bearing (hex direction 0-5) from the player
 	// to a target tile, packed as "dist|dir" for the companion — the same encoding the
@@ -1648,9 +1709,12 @@
 				regionName = region.name;
 				regionDirection = region.direction;
 			}
+			// The standing rides last so the packing stays additive: rows built before it
+			// existed simply run out of fields, and the composer reads an empty one.
+			local relation = rowKind == "settlement" ? this.relationWord(r.e) : "";
 			items.push(this.item("world.survey.item", r.e.getName(), rowKind,
 				this.posDetail(playerTile, r.e.getTile()) + "|" + faction
-					+ "|" + regionName + "|" + regionDirection, r.e));
+					+ "|" + regionName + "|" + regionDirection + "|" + relation, r.e));
 		}
 
 		this.m.Items = items;
@@ -1660,7 +1724,128 @@
 		this.m.Section = _section;
 		this.m.Detail = null;
 		this.m.DetailIndex = 0;
+		this.clearNear();
 		this.announceItem();
+	},
+	// N: the settlements around the focused row, measured from IT and not from the
+	// company. Everything else the mod says about the map is egocentric — distances and
+	// bearings from where the company happens to stand — and so it is all true only until
+	// the next march. A sighted player reads something else off the map: that these two
+	// towns sit beside each other, and that the road between them runs through that third
+	// one. Those facts do not move, which is why they are the ones a mental map is built
+	// out of, and why this list words every row from the anchor.
+	//
+	// Always settlements, whatever the anchor is. Anchoring on a bandit camp or a roaming
+	// warband answers "which town is that near", which is how a sighted player describes
+	// where anything on the map is; listing the ruins and farms around it as well would
+	// bury the towns that are the point.
+	//
+	// Fog of war: the same isDiscovered() gate the B list itself uses, so no anchor can
+	// reveal a settlement the player has not found. The measured road is gated one level
+	// further down (WorldRoute counts only tiles the player has walked past), so a road
+	// still under fog cannot be spoken either.
+	//
+	// The order is by straight-line distance while the figure spoken is the real route:
+	// sorting by the route would mean pathfinding every candidate up front, and the whole
+	// design here is to pay for one path only when a row is actually listened to. A
+	// neighbour behind a mountain range can therefore sit above a farther but easier one —
+	// which the row itself then says out loud.
+	function nearRecords(_anchor, _anchorTile)
+	{
+		local records = [];
+		foreach( s in ::World.EntityManager.getSettlements() )
+		{
+			if (s == null || !s.isAlive() || s.getTile() == null) continue;
+			if (!s.isDiscovered()) continue;
+			if (s.getID() == _anchor.getID()) continue;
+			records.push({ e = s, d = _anchorTile.getDistanceTo(s.getTile()) });
+		}
+		this.sortByDistance(records);
+		return records;
+	},
+	// Build and show the nearby list for _anchor. Returns false without saying anything
+	// when the anchor cannot answer (a party that died or left sight since the row that
+	// named it was built) — the caller decides what that means.
+	function openNear(_anchor, _index = 0)
+	{
+		if (_anchor == null || !_anchor.isAlive()) return false;
+		local anchorTile = _anchor.getTile();
+		if (anchorTile == null) return false;
+
+		local records = this.nearRecords(_anchor, anchorTile);
+		local shown = records.len() < this.NearCount ? records.len() : this.NearCount;
+
+		local rows = [];
+		rows.push(this.item("world.near.screen", _anchor.getName(), "", "" + shown));
+		for( local i = 0; i < shown; i += 1 )
+		{
+			local e = records[i].e;
+			local tile = e.getTile();
+			// The owning faction is the banner the map hangs on the settlement, exactly as
+			// the B rows read it, and it belongs on a bridge town: whose land the road
+			// crosses decides as much as how long it is.
+			local owner = e.getOwner();
+			local faction = owner != null ? owner.getName() : "";
+			// Compass, not the clock face used everywhere else. A clock bearing answers
+			// "which way do I turn", which needs somebody standing somewhere; between two
+			// towns on a map there is nobody to face, and north is the only shared frame.
+			local dir = ::UnseenBanner.WorldRegion.compass(
+				tile.Pos.X - anchorTile.Pos.X, tile.Pos.Y - anchorTile.Pos.Y);
+			// The standing, in the same one word the B rows carry: walking from town to
+			// town is exactly when it matters which of them would let the company in.
+			rows.push(this.item("world.near.item", e.getName(), faction,
+				dir + "|" + _anchor.getName() + "|" + this.relationWord(e), e));
+		}
+
+		this.m.Near = rows;
+		this.m.NearIndex = _index < rows.len() ? _index : 0;
+		this.m.NearAnchor = _anchor;
+		// One sub-list at a time: N from inside a tooltip moves the window onto the
+		// places around that same entity rather than stacking one list on the other.
+		this.m.Detail = null;
+		this.m.DetailIndex = 0;
+		this.announceItem();
+		return true;
+	},
+	// N on a row: anchor there. Pressed again inside the nearby list it re-anchors on the
+	// neighbour under the cursor and remembers where it came from, which is what turns the
+	// list into a way of walking the map town by town instead of a single readout.
+	function enterNear(_entity)
+	{
+		local from = null;
+		if (this.inNear() && this.m.NearAnchor != null)
+			from = { anchor = this.m.NearAnchor, index = this.m.NearIndex };
+		else this.m.NearStack = [];
+
+		if (!this.openNear(_entity))
+		{
+			::UnseenBanner.sendMessage("interrupt", "", "world.near.gone");
+			return;
+		}
+		if (from != null) this.m.NearStack.push(from);
+	},
+	// Back out of the nearby list: to the place we anchored from, and out of the list
+	// altogether once the trail is walked back. An anchor that has since vanished is
+	// stepped over rather than reported: the player asked to go back, not to hear about it.
+	//
+	// Walking back to a previous anchor announces that anchor's own header, which says
+	// where the list now stands; leaving the list has no header to say, so it says so.
+	function exitNear()
+	{
+		while (this.m.NearStack != null && this.m.NearStack.len() > 0)
+		{
+			local back = this.m.NearStack.pop();
+			if (this.openNear(back.anchor, back.index)) return;
+		}
+		this.clearNear();
+		::UnseenBanner.sendMessage("interrupt", "", "world.near.closed");
+	},
+	function clearNear()
+	{
+		this.m.Near = null;
+		this.m.NearIndex = 0;
+		this.m.NearAnchor = null;
+		this.m.NearStack = [];
 	},
 	function openParties()
 	{
@@ -1693,6 +1878,7 @@
 		this.m.Mode = "parties";
 		this.m.Detail = null;
 		this.m.DetailIndex = 0;
+		this.clearNear();
 		this.announceItem();
 	},
 	function toggle(_parties)
@@ -1726,11 +1912,50 @@
 			return;
 		}
 
-		// V drills into the focused entity, or backs out of the detail sub-list.
+		// Escape leaves the sub-list the player is standing in: the tooltip, or the nearby
+		// list one anchor at a time. It only ever reaches this because MenuVeto made MSU's
+		// escape keybind decline it — see MenuVeto for why that dance is necessary.
+		if (_code == this.CancelKey)
+		{
+			::UnseenBanner.MenuVeto.reset();
+			if (this.inDetail()) this.exitDetail();
+			else if (this.inNear()) this.exitNear();
+			return;
+		}
+
+		// V keeps one meaning wherever there is a place under the cursor: show me this
+		// one's details. From the survey list and from a nearby row it opens the tooltip;
+		// inside that tooltip it closes it again, and on the nearby list's header row —
+		// the only row with no place under it — it does what Escape does.
 		if (_code == this.InspectKey)
 		{
-			if (this.inDetail()) this.exitDetail();
-			else this.inspect();
+			if (this.inDetail())
+			{
+				this.exitDetail();
+				return;
+			}
+			if (this.inNear())
+			{
+				local focused = this.focusedItem();
+				if (focused == null || focused.entity == null) this.exitNear();
+				else this.inspect();
+				return;
+			}
+			this.inspect();
+			return;
+		}
+
+		// N anchors on the focused row: what lies around THAT place. Inside the nearby
+		// list it re-anchors, so the map can be walked from town to town.
+		if (_code == this.NearKey)
+		{
+			local focused = this.focusedItem();
+			if (focused == null || focused.entity == null)
+			{
+				::UnseenBanner.sendMessage("interrupt", "", "world.near.none");
+				return;
+			}
+			this.enterNear(focused.entity);
 			return;
 		}
 
@@ -1741,8 +1966,8 @@
 		// open after its explanatory cue.
 		if (_code == this.InteractKey)
 		{
-			local it = this.m.Items[this.m.ItemIndex];
-			if (it.entity == null)
+			local it = this.focusedItem();
+			if (it == null || it.entity == null)
 			{
 				::UnseenBanner.sendMessage("interrupt", "", "world.interact.none");
 				return;
@@ -1767,11 +1992,11 @@
 
 		if (!(_code in this.MoveKeys)) return;
 
-		// Move within whichever list is active: the entity detail while inspecting, else
-		// the survey list.
-		local items = this.inDetail() ? this.m.Detail : this.m.Items;
+		// Move within whichever list is active: the entity detail while inspecting, the
+		// nearby list while anchored, else the survey list.
+		local items = this.activeList();
 		if (items == null || items.len() == 0) return;
-		local idx = this.inDetail() ? this.m.DetailIndex : this.m.ItemIndex;
+		local idx = this.activeIndex();
 
 		local dir = this.MoveKeys[_code];
 		if (dir == "up") idx -= 1;
@@ -1782,8 +2007,7 @@
 		if (idx < 0) idx = 0;
 		if (idx >= items.len()) idx = items.len() - 1;
 
-		if (this.inDetail()) this.m.DetailIndex = idx;
-		else this.m.ItemIndex = idx;
+		this.setActiveIndex(idx);
 		this.announceItem();
 	},
 	// Drill into the focused survey entity: pull its live tooltip and present it as a
@@ -1792,8 +2016,8 @@
 	// throwing.
 	function inspect()
 	{
-		local it = this.m.Items[this.m.ItemIndex];
-		if (it.entity == null)
+		local it = this.focusedItem();
+		if (it == null || it.entity == null)
 		{
 			::UnseenBanner.sendMessage("interrupt", "", "world.inspect.none");
 			return;
@@ -1805,10 +2029,19 @@
 		}
 
 		local lines = this.buildDetail(it.entity);
+		local relations = this.relationRows(it.entity);
+		local total = lines.len() + relations.len();
 		local detail = [];
-		// Header first (a nav hint), then one line per non-empty tooltip entry.
-		detail.push(this.item("world.inspect.screen", "", "" + lines.len()));
+		// Header first, then one line per non-empty tooltip entry, then the relations
+		// rebuilt below. The header names the entity and counts the rows: by the time
+		// the sub-list has been walked the row it was opened from is several keystrokes
+		// back, and "Details" on its own answered neither whose nor how many.
+		local header = total == 0
+			? "world.inspect.screen.empty"
+			: (total == 1 ? "world.inspect.screen.one" : "world.inspect.screen");
+		detail.push(this.item(header, it.entity.getName(), "" + total));
 		foreach( t in lines ) detail.push(this.item("world.inspect.item", t));
+		foreach( r in relations ) detail.push(r);
 
 		this.m.Detail = detail;
 		this.m.DetailIndex = 0;
@@ -1821,28 +2054,110 @@
 		this.announceItem(); // re-announce the survey row we drilled from
 	},
 	// Flatten an entity's tooltip (the same funnel the mouse hover uses) into plain text
-	// lines, dropping empties. Title, description, troop composition, faction hints — all
-	// already localized game text; the companion's clean() strips their BBCode and icons.
+	// lines, dropping empties. Title, description, troop composition — all already
+	// localized game text; the companion's clean() strips their BBCode and icons.
 	function buildDetail(_entity)
 	{
 		local lines = [];
 		local tt = _entity.getTooltip();
 		if (tt == null) return lines;
+		// A settlement's only hint entries are its faction relations, and relationRows
+		// says those better than the tooltip can (settlement.getTooltip). Drop the
+		// originals so the list does not report the same relation twice, once blind.
+		local rebuilt = ::isKindOf(_entity, "settlement");
 		foreach( e in tt )
 		{
 			if (e == null || !("text" in e)) continue;
+			if (rebuilt && ("type" in e) && e.type == "hint") continue;
 			local t = e.text;
 			if (t == null || t == "") continue;
 			lines.push(t);
 		}
 		return lines;
 	},
+	// Faction relations of a settlement, one row each (user report, aug 2026). Vanilla
+	// writes them as "Relations: <word>" and leaves whose relation it is to the faction
+	// banner drawn beside the line — a picture. Flattened, a town therefore said
+	// "Relations: Friendly" and "Relations: Neutral" with nothing to tell the two apart.
+	//
+	// A town carries two factions: its own settlement faction, named after the town and
+	// standing for the people living in it (the one that decides whether the gate opens
+	// at all — settlement.isEnterable), and the noble house that owns it. Castles and the
+	// southern city states get no settlement faction of their own (faction_manager's
+	// createSettlements skips them) and so carry their ruler alone. Anything else — a
+	// camp a contract handed to the bandits, say — falls through to the plain wording.
+	//
+	// The figure is the same 0-100 the Factions & Relations screen shows, rounded the way
+	// vanilla rounds it there, so the two screens never disagree by a point.
+	// One word for how a settlement stands with the company, for the survey row itself
+	// (user request, aug 2026): the standing is what decides whether the gate opens at
+	// all (settlement.isEnterable), so it belongs beside the name and not only two
+	// keystrokes deeper in the V details. Vanilla's own vocabulary, Hostile through
+	// Allied (Const.Strings.Relations), and nothing else — the faction behind it and the
+	// 0-100 figure stay in the details, where there is room to say them.
+	//
+	// The town's own people are the ones asked. Castles and the southern city states have
+	// no settlement faction of their own (faction_manager's createSettlements skips them)
+	// and answer with their ruler's standing, which is the one that gates them too.
+	function relationWord(_entity)
+	{
+		if (_entity == null || !::isKindOf(_entity, "settlement")) return "";
+		local f = _entity.getFactionOfType(::Const.FactionType.Settlement);
+		if (f == null)
+		{
+			// getOwner hands back a WeakTableRef: non-null even once the faction it points
+			// at is gone, and indexing a dead one throws.
+			local owner = _entity.getOwner();
+			if (owner == null || owner.isNull()) return "";
+			f = owner;
+		}
+		return f.getPlayerRelationAsText();
+	},
+	function relationRows(_entity)
+	{
+		local rows = [];
+		if (_entity == null || !::isKindOf(_entity, "settlement")) return rows;
+		// getOwner hands back a WeakTableRef, which stays non-null after the faction it
+		// points at is gone; isNull is the real test, and indexing a dead one throws.
+		local owner = _entity.getOwner();
+		if (owner != null && owner.isNull()) owner = null;
+		foreach( id in _entity.getFactions() )
+		{
+			local f = ::World.FactionManager.getFaction(id);
+			if (f == null) continue;
+			local cat = "world.inspect.relation";
+			if (f.getType() == ::Const.FactionType.Settlement) cat += ".locals";
+			else if (owner != null && owner.getID() == f.getID()) cat += ".ruler";
+			rows.push(this.item(cat, f.getName(), f.getPlayerRelationAsText(),
+				"" + (f.getPlayerRelation() + 0.5).tointeger()));
+		}
+		return rows;
+	},
 	function announceItem()
 	{
-		local items = this.inDetail() ? this.m.Detail : this.m.Items;
+		local items = this.activeList();
 		if (items == null || items.len() == 0) return;
-		local idx = this.inDetail() ? this.m.DetailIndex : this.m.ItemIndex;
+		local idx = this.activeIndex();
+		if (idx < 0 || idx >= items.len()) return;
 		local it = items[idx];
+
+		// A nearby row is measured the moment it is heard, not when the list is built:
+		// one path per row the player actually walks onto, none for the rest. The answer
+		// is kept on the row, so sweeping back up the list costs nothing.
+		if (this.inNear() && it.ruta == null && it.entity != null
+			&& this.m.NearAnchor != null)
+		{
+			it.ruta = ::UnseenBanner.WorldRoute.measure(::World.State,
+				this.m.NearAnchor.getTile(),
+				it.entity.isAlive() ? it.entity.getTile() : null);
+		}
+
+		if (it.ruta != null && it.ruta != "")
+		{
+			::UnseenBanner.sendRouted("interrupt", it.texto, it.cat, it.valor, it.detalle,
+				it.ruta);
+			return;
+		}
 		::UnseenBanner.sendMessage("interrupt", it.texto, it.cat, it.valor, it.detalle);
 	}
 };
@@ -14047,7 +14362,8 @@
 			"tracks", "roads", "status", "explorer", "camp", "campdetails", "sheet", "obituary",
 			"relations", "retinue", "menu"],
 		["world.explorer"] = ["move", "recenter", "bearing", "region", "list", "travel", "preview", "leave"],
-		["world.survey"] = ["move", "details", "activate", "pages", "close"],
+		["world.survey"] = ["move", "details", "nearby", "activate", "pages", "close"],
+		["world.near"] = ["move", "deeper", "details", "back", "activate", "close"],
 		["world.regions"] = ["move", "sections", "details", "activate", "close"],
 		["world.status"] = ["move", "sections", "ambition", "contract", "close"],
 		["world.sheet"] = ["sections", "move", "details", "actions", "switch", "close"],
@@ -14523,6 +14839,9 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 	}
 	if (::UnseenBanner.WorldCursor.isActive()) return "world.explorer";
 	if (::UnseenBanner.WorldRegions.isActive()) return "world.regions";
+	// The nearby list rebinds V and N, so it answers F1 with its own keys rather than
+	// with the survey list's underneath it.
+	if (::UnseenBanner.WorldSurvey.inNear()) return "world.near";
 	if (::UnseenBanner.WorldSurvey.isActive()) return "world.survey";
 	if (::UnseenBanner.WorldStatus.isActive()) return "world.status";
 	return "world";
@@ -14534,6 +14853,41 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 // costs and committing the company to it. The modifier is therefore captured on the key's
 // own press and read back when its release lands. WorldSurvey already does exactly this for
 // B; this is the same trick, shared by every list that needs it.
+// Escape on the world map belongs to MSU, not to us. It binds escape to its own
+// "toggleMenuScreen" keybind (msu/vanilla_mod/vanilla_keybinds.nut, State.World, on the
+// RELEASE) and its onKeyInput wrapper registers after this preload's hooks, so it sits
+// OUTSIDE ours and reads the key first: consuming escape in our hook cannot stop the pause
+// menu, the same trap that made consuming End useless against MSU's wait-turn keybind.
+//
+// What that keybind does read is the RETURN of world_state.toggleMenuScreen — it only
+// consumes the key `if (!isAnimating() && this.toggleMenuScreen())`. A false answer makes
+// it decline, MSU then passes the key down the chain (keybinds_system.call falls through
+// when no keybind returns true), and it reaches our hook, where the list that wants escape
+// is waiting. Vanilla's own escape handler never runs, because our hook consumes the key.
+//
+// The veto is one keystroke wide: armed by the escape PRESS, which reaches us untouched
+// (the keybind is release-only), and spent by the first call that follows. It is never left
+// standing over the menu button, which calls the same method.
+::UnseenBanner.MenuVeto <- {
+	m = {
+		Armed = false
+	},
+	function arm()
+	{
+		this.m.Armed = true;
+	},
+	function consume()
+	{
+		if (!this.m.Armed) return false;
+		this.m.Armed = false;
+		return true;
+	},
+	function reset()
+	{
+		this.m.Armed = false;
+	}
+};
+
 ::UnseenBanner.ShiftLatch <- {
 	m = {
 		Held = {}
@@ -16268,6 +16622,13 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 			if (_key.getState() == 1 && !onPress)
 			{
 				::UnseenBanner.ShiftLatch.capture(code, (_key.getModifier() & 1) != 0);
+				// Escape's release will reach MSU's own keybind before it reaches this
+				// hook, and that keybind opens the pause menu. Arm the veto here, on the
+				// press we do get, so the call it makes on the way declines instead.
+				if (code == ::UnseenBanner.WorldSurvey.CancelKey)
+				{
+					::UnseenBanner.MenuVeto.arm();
+				}
 			}
 			if (_key.getState() == 1 && onPress)
 			{
@@ -16375,6 +16736,15 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 	{
 		if (::UnseenBanner.WorldRoads.consumeRelease()) return;
 		__original();
+	}
+
+	// The one call MSU's escape keybind makes before deciding whether to consume the key.
+	// See MenuVeto: an armed veto answers false, the keybind declines, and escape reaches
+	// our own hook — which is the only way a mod list can own escape on this screen.
+	q.toggleMenuScreen = @(__original) function()
+	{
+		if (::UnseenBanner.MenuVeto.consume()) return false;
+		return __original();
 	}
 });
 

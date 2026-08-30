@@ -848,12 +848,32 @@ namespace TheUnseenBanner.Companion
             // start directly with the useful identity. The longer templates above
             // remain in use when the map cursor describes a place outside that list.
             ["world.survey.item.settlement.owned.in_category"] = "{0}, {1}",
+            // How the place stands with the company, in vanilla's own vocabulary:
+            // Hostile, Threatening, Unfriendly, Cold, Neutral, Open, Friendly, Very
+            // Friendly, Allied. The word alone, because the row is walked rather than
+            // studied; V on it names the faction it belongs to and the 0 to 100 figure.
+            ["world.survey.item.settlement.relation"] = "{0}, {1}",
             ["world.survey.item.location"] = "Location, {0}",
             ["world.survey.item.landmark"] = "Landmark, {0}",
             ["world.survey.here"] = "At your position",
             ["world.survey.action.enemy"] = "Press Enter to engage or pursue.",
             ["world.survey.action.place"] = "Press Enter to approach or enter.",
             ["world.survey.action.landmark"] = "Press Enter to approach.",
+            // The nearby list (N): the settlements around a place, worded from THAT place
+            // and not from the company. The header carries the controls for the whole
+            // list, which is why the rows below carry none: each one already ends with a
+            // measured journey, and an action hint after that would double its length.
+            ["world.near.screen"] = "Around {0}. {1} settlements nearby. Up and Down to review, N to move on to one of them, V for details, Escape to go back.",
+            ["world.near.screen.one"] = "Around {0}. One settlement nearby. Up and Down to review, N to move on to it, V for details, Escape to go back.",
+            ["world.near.screen.empty"] = "Around {0}. No other settlement known nearby. V or Escape goes back.",
+            ["world.near.closed"] = "Neighbours closed.",
+            // The bearing between two places on a map, said with the compass rather than
+            // with the clock face the mod uses for everything measured from the company:
+            // a clock hour needs somebody standing somewhere to face, and between two
+            // towns there is nobody.
+            ["world.near.bearing"] = "To the {0} of {1}.",
+            ["world.near.none"] = "Nothing here to look around from.",
+            ["world.near.gone"] = "No longer there.",
             // Ambient discovery pings: a settlement, location, landmark or enemy party
             // newly entering the player's sight while travelling. Only enemy parties are
             // announced (user decision); a single sighting is read in full, several at
@@ -928,9 +948,20 @@ namespace TheUnseenBanner.Companion
             ["world.interact.arrived.empty"] = "Arrived at {0}. That target cannot be interacted with.",
             // Detail inspection of the focused survey entity (V), a navigable sub-list of
             // the entity's tooltip lines. The lines are already-localized game text, spoken
-            // as-is (cleaned centrally); only the header and the empty cases live here.
-            ["world.inspect.screen"] = "Details. Use Up and Down to review, V to go back.",
+            // as-is (cleaned centrally); only the header, the relations and the empty cases
+            // live here. The header names what is being inspected and counts the rows before
+            // it says what the keys do.
+            ["world.inspect.screen"] = "{0}. {1} details. Use Up and Down to review, V or Escape to go back.",
+            ["world.inspect.screen.one"] = "{0}. One detail. Use Up and Down to review, V or Escape to go back.",
+            ["world.inspect.screen.empty"] = "{0}. Nothing else known about it. Press V or Escape to go back.",
             ["world.inspect.item"] = "{0}",
+            // A settlement's faction relations. Vanilla prints the standing alone and
+            // leaves whose standing it is to the banner drawn beside it, so a town read out
+            // two unlabelled lines: these name the faction, say what it is to the town, and
+            // carry the same 0 to 100 figure the Factions and Relations screen shows.
+            ["world.inspect.relation.locals"] = "Relations with the people of {0}: {1}, {2} out of 100.",
+            ["world.inspect.relation.ruler"] = "Relations with {0}, who rules here: {1}, {2} out of 100.",
+            ["world.inspect.relation"] = "Relations with {0}: {1}, {2} out of 100.",
             ["world.inspect.none"] = "Nothing to inspect here.",
             ["world.inspect.gone"] = "No longer there.",
             // World-map directional movement (phase 4.0, Q/W/E/A/S/D). Terrain of a
@@ -1489,6 +1520,7 @@ namespace TheUnseenBanner.Companion
             ["help.context.world"] = "World map",
             ["help.context.world.explorer"] = "Map explorer",
             ["help.context.world.survey"] = "Survey list",
+            ["help.context.world.near"] = "Neighbours",
             ["help.context.world.regions"] = "Regions",
             ["help.context.world.status"] = "Company status",
             ["help.context.world.sheet"] = "Character screen",
@@ -1576,10 +1608,17 @@ namespace TheUnseenBanner.Companion
             ["help.world.explorer.preview"] = "Shift plus G measures the trip to the cursor without ordering it: length, road, rivers, time, and any known hostile near the way.",
             ["help.world.explorer.leave"] = "M leaves the explorer.",
             ["help.world.survey.move"] = "Up, Down, Home and End walk the list.",
-            ["help.world.survey.details"] = "V opens the focused entry's details as a sub-list.",
+            ["help.world.survey.details"] = "V opens the focused entry's details as a sub-list; V or Escape closes it again.",
+            ["help.world.survey.nearby"] = "N opens what lies around the focused place: the settlements nearest to it, with the bearing and the road measured from there instead of from the company.",
             ["help.world.survey.activate"] = "Enter travels to the focused place, or chases the focused party. Shift plus Enter, or Shift plus G, measures the trip instead of ordering it. Hold Ctrl to chase a party you are allied with, which breaks that alliance.",
             ["help.world.survey.pages"] = "Page Down and Page Up switch between settlements, locations, landmarks and the objectives your contracts point at.",
             ["help.world.survey.close"] = "B closes the list.",
+            ["help.world.near.move"] = "Up, Down, Home and End walk the neighbours, nearest first.",
+            ["help.world.near.deeper"] = "N moves the list onto the focused settlement and lists what lies around that one, so the map can be walked from town to town.",
+            ["help.world.near.details"] = "V opens the focused settlement's details as a sub-list; V or Escape closes them again.",
+            ["help.world.near.back"] = "Escape goes back to the place you came from, and out of the list once there is none left. On the header row V does the same.",
+            ["help.world.near.activate"] = "Enter travels to the focused settlement. Shift plus Enter, or Shift plus G, measures that trip from the company instead of ordering it.",
+            ["help.world.near.close"] = "B closes the list.",
             ["help.world.regions.move"] = "Up, Down, Home and End walk the regions, nearest first.",
             ["help.world.regions.sections"] = "Page Down and Page Up switch between land and sea.",
             ["help.world.regions.details"] = "V lists the settlements and locations you know in the focused region; V again goes back.",
