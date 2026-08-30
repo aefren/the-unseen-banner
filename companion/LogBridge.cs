@@ -22,6 +22,11 @@ namespace TheUnseenBanner.Companion
         // How often we re-check the file for growth. Not yet in a config file
         // (see L10n's own TODO — roadmap 6.0 introduces one); revisit then.
         private const int PollMilliseconds = 100;
+        /// <summary>Fields in a packed route: "kind|tiles|road|river|hours|
+        /// dangerDist|dangerCount|foodShort|regions|towns|dangerName". Split with this
+        /// cap so the three free-text fields at the end keep any separator of their
+        /// own.</summary>
+        private const int RouteFields = 11;
 
         internal static void Watch(string path, CancellationToken token)
         {
@@ -2161,8 +2166,9 @@ namespace TheUnseenBanner.Companion
         /// them can afford a second utterance: two interrupts in a frame cut each other
         /// off, and a queued second is dropped by the next interrupt.
         ///
-        /// packed is "kind|tiles|road|river|hours|dangerDist|dangerName", with the name
-        /// last so a stray separator inside it can only truncate itself.</summary>
+        /// packed is "kind|tiles|road|river|hours|dangerDist|dangerCount|foodShort|
+        /// regions|towns|dangerName": the three free-text fields sit last so a stray
+        /// separator inside any of them can only truncate itself.</summary>
         private static string AppendRouteHint(string spoken, string packed)
         {
             if (packed.Length == 0) return spoken;
@@ -2173,7 +2179,7 @@ namespace TheUnseenBanner.Companion
 
         private static string ComposeRoute(string packed)
         {
-            string[] p = packed.Split('|', 7);
+            string[] p = packed.Split('|', RouteFields);
             string Part(int i) => i < p.Length ? p[i] : "";
             string kind = Part(0);
 
@@ -2215,8 +2221,44 @@ namespace TheUnseenBanner.Companion
 
             // Joined with commas rather than the usual "and": the time clause can itself
             // hold one ("a day and 6 hours"), and two in a row read as one clause too many.
-            return AppendRouteDanger(
-                L10n.F("world.route.summary", string.Join(", ", parts)), packed);
+            // Then the journey is described before it is warned about: where it runs, what
+            // it runs past, and what the company would run out of on the way.
+            string spoken = L10n.F("world.route.summary", string.Join(", ", parts));
+            spoken = AppendRouteRegions(spoken, Part(8));
+            spoken = AppendNameList(spoken, Part(9), "world.route.towns", 1);
+            spoken = AppendRouteDanger(spoken, packed);
+            return AppendRouteFood(spoken, Part(7));
+        }
+
+        /// <summary>One semicolon-joined name list from a packed route, spoken through
+        /// <paramref name="key"/> once it holds at least <paramref name="least"/>
+        /// entries. Squirrel packs both of these lists in the order the march meets
+        /// them, so they are joined as they come and never re-sorted.</summary>
+        private static string AppendNameList(string spoken, string packed, string key,
+            int least)
+        {
+            var names = new List<string>(
+                packed.Split(';', StringSplitOptions.RemoveEmptyEntries));
+            if (names.Count < least) return spoken;
+            return spoken + " " + L10n.F(key, JoinWithAnd(names));
+        }
+
+        /// <summary>The named areas the march crosses, in the order it enters them.
+        /// Squirrel drops the sector inside each one: along a line of march that sector
+        /// turns over every few tiles and would name the same area three times over.
+        /// Silent below two names, which is most routes — one area there is the one
+        /// the company already stands in, and says nothing plain Z does not.</summary>
+        private static string AppendRouteRegions(string spoken, string packedRegions)
+        {
+            return AppendNameList(spoken, packedRegions, "world.route.regions", 2);
+        }
+
+        /// <summary>Whether the larder outlasts the march. Spoken only when it does not:
+        /// this rides on the back of every order, and a supply report on each one would
+        /// bury the order itself.</summary>
+        private static string AppendRouteFood(string spoken, string shortFlag)
+        {
+            return shortFlag == "1" ? spoken + " " + L10n.T("world.route.food") : spoken;
         }
 
         /// <summary>Word the estimated travel time. Every figure here is approximate by
@@ -2245,9 +2287,9 @@ namespace TheUnseenBanner.Companion
         /// and a list of everything near the road would bury the order itself.</summary>
         private static string AppendRouteDanger(string spoken, string packed)
         {
-            string[] p = packed.Split('|', 7);
-            if (p.Length < 7) return spoken;
-            string name = p[6];
+            string[] p = packed.Split('|', RouteFields);
+            if (p.Length < RouteFields) return spoken;
+            string name = p[RouteFields - 1];
             if (name.Length == 0) return spoken;
             if (!int.TryParse(p[5], out int dist) || dist < 0) return spoken;
 
@@ -2257,6 +2299,14 @@ namespace TheUnseenBanner.Companion
                 1 => L10n.F("world.route.danger.one", name),
                 _ => L10n.F("world.route.danger", dist, name),
             };
+
+            // Only the nearest is named, but walking past three warbands is not the same
+            // news as walking past one, so the rest are counted. "it" is the route the
+            // sentence above just described.
+            if (int.TryParse(p[6], out int count) && count > 1)
+                warning += " " + (count == 2
+                    ? L10n.T("world.route.danger.more.one")
+                    : L10n.F("world.route.danger.more", count - 1));
             return spoken + " " + warning;
         }
 

@@ -964,8 +964,12 @@ namespace TheUnseenBanner.Companion
             // all three because the measurement is: a sighted player reads it off the path
             // line the game draws and off the sprite creeping along it.
             ["world.route.summary"] = "{0}.",
-            ["world.route.tiles.one"] = "1 tile",
-            ["world.route.tiles"] = "{0} tiles",
+            // "to walk", because this figure is the marched path and every list row
+            // beside it counts tiles as the crow flies (tile.position). The two answer
+            // different questions and a road that bends around a lake makes them differ
+            // by a third, so the unit alone read as a contradiction.
+            ["world.route.tiles.one"] = "1 tile to walk",
+            ["world.route.tiles"] = "{0} tiles to walk",
             ["world.route.road.one"] = "1 of them by road",
             ["world.route.road"] = "{0} of them by road",
             ["world.route.river.one"] = "1 of them through a river",
@@ -990,6 +994,25 @@ namespace TheUnseenBanner.Companion
             ["world.route.danger.through"] = "The route runs right past {0}.",
             ["world.route.danger.one"] = "The route passes 1 tile from {0}.",
             ["world.route.danger"] = "The route passes {0} tiles from {1}.",
+            // Only the nearest hostile is named; the rest are counted, because
+            // walking past three warbands is not the news that walking past one is.
+            // "it" is the route the sentence before this one just described.
+            ["world.route.danger.more.one"] = "One more is close to it.",
+            ["world.route.danger.more"] = "{0} more are close to it.",
+            // The named areas the march crosses, in the order it enters them, and
+            // only when it crosses more than one: a route that stays inside the area
+            // the company already stands in says nothing plain Z does not. Names
+            // alone — the sector inside an area turns over every few tiles of a
+            // march, so carrying it would name the same area three times over.
+            ["world.route.regions"] = "Through {0}.",
+            // The known settlements the road goes by, in the order the company would
+            // meet them, ends excluded. Spoken from the first one, unlike the areas
+            // above: one town on the way is already news, and it is the answer to
+            // where the company could resupply before the food warning below lands.
+            ["world.route.towns"] = "Passing {0} on the way.",
+            // Silent unless the larder gives out first. Same division F2 and the
+            // daily upkeep warning speak, so no two of them can disagree.
+            ["world.route.food"] = "Your food runs out before you arrive.",
             ["world.route.status"] = "Travelling to {0}.",
             ["world.route.status.unnamed"] = "The company is on the move.",
             ["world.route.status.none"] = "The company is not going anywhere.",

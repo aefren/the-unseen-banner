@@ -3112,6 +3112,16 @@
 	// How close a known hostile has to sit to the line of march before the order says so.
 	// Config with the rest of the tunables (5.1).
 	DangerTiles = 3,
+	// How many named areas one route names before the middle of the list is dropped. Four
+	// is about where a spoken sequence stops being a sequence and becomes a recital; a
+	// march long enough to cross more than four is rare enough to round off. Config too.
+	RegionsMax = 4,
+	// How close a known settlement has to sit to the line of march to count as one the road
+	// goes by, and how many are named. Its own threshold and deliberately tighter than
+	// DangerTiles: a warband three tiles off the road can still come and find the company,
+	// whereas a town three tiles off it is a detour nobody makes by accident. Config (5.1).
+	TownTiles = 2,
+	TownsMax = 4,
 	function reset()
 	{
 		this.m.Target = null;
@@ -3225,10 +3235,17 @@
 	// Measure the trip from _from to _to. Returns semantics, never wording:
 	// kind is "here", "path", "direct" (unexplored ground, which the engine marches at in
 	// a straight line rather than routing through) or "none".
-	function analyse(_state, _from, _to)
+	//
+	// _own says the company is the one walking. Three of the answers only mean anything
+	// then — what it would walk past, whether its larder outlasts the march, and the areas
+	// it would cross — so a route measured between two OTHER places switches them off (see
+	// measure), which also spares the hostile sweep and the region lookup over every tile
+	// of it. That is what keeps the neighbour sweep in N one short row per town.
+	function analyse(_state, _from, _to, _own = true)
 	{
 		local out = { kind = "none", tiles = 0, road = 0, river = 0, hours = -1,
-			dangerName = "", dangerDist = -1 };
+			dangerName = "", dangerDist = -1, dangerCount = 0, foodShort = 0,
+			regions = "", towns = "" };
 		if (_state == null || _from == null || _to == null) return out;
 		if (_from.isSameTileAs(_to))
 		{
@@ -3296,8 +3313,134 @@
 		local perDay = ::World.getTime().SecondsPerDay;
 		if (perDay > 0) out.hours = (seconds / perDay * 24.0 + 0.5).tointeger();
 
-		this.findDanger(player, tiles, out);
+		if (_own)
+		{
+			this.findDanger(player, tiles, out);
+			out.foodShort = this.foodRunsOut(out.hours) ? 1 : 0;
+			out.regions = this.collectRegions(_state, _from, tiles);
+			out.towns = this.collectTowns(_from, _to, tiles);
+		}
 		return out;
+	},
+	// Whether the larder outlasts the march. Silent unless it does not: this rides on the
+	// back of every order, and a supply report on each one would bury the order itself.
+	// The same division F2 and the daily upkeep warning already speak, so the three cannot
+	// disagree — and like them it ignores the terrain multiplier vanilla applies when the
+	// company actually eats, which is why this is a warning and not a countdown.
+	function foodRunsOut(_hours)
+	{
+		if (_hours <= 0) return false;
+		local assets = ::World.Assets;
+		if (!assets.m.IsUsingProvisions) return false;
+		local daily = assets.getDailyFoodCost();
+		if (daily <= 0) return false;
+		return assets.getFood().tofloat() / daily * 24.0 < _hours;
+	},
+	// Append _tile's named area to _names if it is one the list does not already hold.
+	// Fog-gated like every other map readout: ground the player has not uncovered names no
+	// area, the same line WorldRegion.info draws.
+	function addRegion(_state, _tile, _names, _seen)
+	{
+		if (_tile == null || !_tile.IsDiscovered) return;
+		local region = _state.getTileRegion(_tile);
+		if (region == null || region.Name == "") return;
+		if (region.Name in _seen) return;
+		_seen[region.Name] <- true;
+		_names.push(region.Name);
+	},
+	// The named areas the march crosses, in the order it first enters them and starting
+	// with the one the company stands in.
+	//
+	// Names only, deliberately. The sector inside an area — Z's "west of" — turns over
+	// every few tiles along a line of march, so carrying it here would name the same area
+	// three and four times to report nothing but the walking. A route that leaves an area
+	// and comes back does not name it twice either, for the same reason: what a mental map
+	// is built out of is which lands the road runs through, and in what order.
+	//
+	// Semicolons, because the pipe belongs to the pack.
+	function collectRegions(_state, _from, _tiles)
+	{
+		local names = [];
+		local seen = {};
+		this.addRegion(_state, _from, names, seen);
+		foreach( t in _tiles ) this.addRegion(_state, t, names, seen);
+
+		return this.packNames(names, this.RegionsMax);
+	},
+	// A list of names as one semicolon-joined field, trimmed to _max. When it has to be
+	// trimmed it is the MIDDLE that goes: the last entry of either of these lists is the
+	// end of the journey — the area the company will be standing in, the last town it
+	// could stop at before it arrives — and that is the one worth keeping.
+	function packNames(_names, _max)
+	{
+		local shown = _names;
+		if (_names.len() > _max)
+		{
+			shown = [];
+			for( local i = 0; i < _max - 1; i += 1 ) shown.push(_names[i]);
+			shown.push(_names[_names.len() - 1]);
+		}
+
+		local out = "";
+		foreach( n in shown )
+		{
+			if (out != "") out += ";";
+			out += n;
+		}
+		return out;
+	},
+	// The known settlements the road goes by, in the order the company would meet them.
+	//
+	// Their own sweep and their own threshold rather than a line in findDanger, because a
+	// town on the road is the opposite of a hostile on it: it is where the company can
+	// resupply, take a contract or sell what it is carrying. That pairing is the point —
+	// hearing that the food gives out before arrival is worth much more when the same
+	// breath names the two towns the road already goes through.
+	//
+	// Every discovered settlement is named, whatever it thinks of the company. Which of
+	// them would open its gates is on its own row in B, one word after the name; hiding a
+	// town here because it is cold would take it off the mental map this clause exists to
+	// draw. Ends are left out: the company is standing on one and walking to the other.
+	//
+	// Fog of war is the B list's own gate, isDiscovered(), so nothing is named here that
+	// the player could not already find in that list.
+	function collectTowns(_from, _to, _tiles)
+	{
+		local found = [];
+		foreach( s in ::World.EntityManager.getSettlements() )
+		{
+			if (s == null || !s.isAlive() || !s.isDiscovered()) continue;
+			local tile = s.getTile();
+			if (tile == null) continue;
+			if (tile.isSameTileAs(_from) || tile.isSameTileAs(_to)) continue;
+
+			// Kept with the index of the path tile it sits nearest to, so the list comes
+			// out in the order the march meets them rather than sorted by how close they
+			// are. A sequence is what a road is; a ranking is not.
+			local best = -1;
+			local at = 0;
+			foreach( i, t in _tiles )
+			{
+				local dist = tile.getDistanceTo(t);
+				if (best >= 0 && dist >= best) continue;
+				best = dist;
+				at = i;
+				if (best == 0) break;
+			}
+			if (best < 0 || best > this.TownTiles) continue;
+			found.push({ name = s.getName(), at = at });
+		}
+
+		found.sort(function ( _a, _b )
+		{
+			if (_a.at > _b.at) return 1;
+			if (_a.at < _b.at) return -1;
+			return 0;
+		});
+
+		local names = [];
+		foreach( f in found ) names.push(f.name);
+		return this.packNames(names, this.TownsMax);
 	},
 	// The known hostile that sits closest to the line of march, if any comes within
 	// DangerTiles of it. Only the nearest is reported: this rides on the back of an order
@@ -3316,17 +3459,36 @@
 				if (best == 0) break;
 			}
 			if (best < 0 || best > this.DangerTiles) continue;
+			// Counted before the nearest-only test below, so the cue can say how many share
+			// the road with the one it names. Walking past three warbands is not the same
+			// news as walking past one, and the count costs a sweep that is already running.
+			_out.dangerCount += 1;
 			if (_out.dangerDist >= 0 && best >= _out.dangerDist) continue;
 			_out.dangerDist = best;
 			_out.dangerName = h.getName();
 		}
 	},
-	// "kind|tiles|road|river|hours|dangerDist|dangerName", the name last so a stray
-	// separator inside it can only ever truncate itself.
+	// "kind|tiles|road|river|hours|dangerDist|dangerCount|foodShort|regions|towns|
+	// dangerName". The three free-text fields go last: the two name lists are joined with
+	// semicolons and the hostile's name closes the pack, so a stray separator inside any
+	// of them can only ever truncate itself.
 	function pack(_r)
 	{
 		return _r.kind + "|" + _r.tiles + "|" + _r.road + "|" + _r.river + "|" + _r.hours
-			+ "|" + _r.dangerDist + "|" + _r.dangerName;
+			+ "|" + _r.dangerDist + "|" + _r.dangerCount + "|" + _r.foodShort
+			+ "|" + _r.regions + "|" + _r.towns + "|" + _r.dangerName;
+	},
+	// The same measurement between two places that are both somewhere else: what the road
+	// from one town to the next is worth. Every figure still assumes the company walks it —
+	// its speed, its size, and whether the sky is dark right now — because there is no
+	// other yardstick a player could act on, and it is the company that will be doing the
+	// walking if the answer is any good.
+	function measure(_state, _from, _to)
+	{
+		if (_from == null || _to == null) return "";
+		local route = this.analyse(_state, _from, _to, false);
+		if (route.kind == "here") return "";
+		return this.pack(route);
 	},
 	// One call for the order cues: measure from the company to _tile and hand back the
 	// packed route, or an empty string when there is nothing worth saying.
