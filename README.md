@@ -75,14 +75,22 @@ before starting a serious campaign:
 - ✅ **Before the battle**: the encounter report, the native engage/retreat
   actions and formation editing are keyboard-driven.
 - ✅ **World map**: directional movement, arrivals, camping, the map explorer
-  cursor with travel-to-tile, road, river and footprint reading, a directional
-  summary of the tracks and road segments currently in sight, the nearby survey of
-  settlements, locations, landmarks and visible parties, and a company readout
-  covering day and time, brothers, crowns, wages, food, the active contract with
-  its objectives, and the current ambition. Settlements, locations and landmarks
-  are announced the first time they come into sight, and enemy parties every
-  time they do — and a hostile party already in sight says so again each time it
-  closes the gap, so being run down is something you hear coming. Day changes,
+  cursor with travel-to-tile, road, river and footprint reading, a summary of who
+  has crossed the ground in sight and of the road segments in it, the nearby
+  survey of settlements, locations, landmarks, contract objectives and visible
+  parties, and a company readout covering day and time, brothers, crowns, wages,
+  food and what the ground costs in rations, the active contract with its
+  objectives, and the current ambition. Every march is measured before it is
+  walked — length, road, rivers, the areas and towns it crosses, an estimated
+  time, the nearest hostile beside it and whether the food outlasts it — and the
+  same measurement can be asked of a trip without ordering it. The named regions
+  can be listed with how much of each has been explored, and the towns around any
+  place can be surveyed from that place instead of from the company.
+  Settlements, locations and landmarks are announced the first time they come
+  into sight, and enemy parties every time they do — and a hostile party already
+  in sight says so again each time it closes the gap, so being run down is
+  something you hear coming. Battles fought between other parties are announced
+  as well. Day changes,
   speed changes, pauses and brothers ready to level up are announced as they
   happen, and the day the company settles its wages and rations says who went
   unpaid or hungry and what tomorrow will cost if nothing changes.
@@ -108,19 +116,24 @@ before starting a serious campaign:
   cue. Stereo pan grows by 10% per horizontal tile and pitch moves by three semitones
   per vertical tile relative to the active brother. Timbre identifies friend or
   foe, and rhythm identifies whether the unit acts in one, two, three, more than
-  three turns, or has already acted. A rising or falling violin glide reports
-  whether the hex stands above or below the active brother, and sounds together
-  with the unit cue when both apply.
-- ⏭️ **After 1.0 — quality of life and positional audio**: key remapping,
-  configurable verbosity, world-map sonar and the destination beacon. The map
-  already gives direction and distance in words, and the fixed keys below cover
-  the complete playable loop.
+  three turns, or has already acted. The hex has cues of its own — higher and
+  lower ground, ground nobody can stand on, and a body lying on it — and the
+  focused unit's morale sounds with them. Everything one hex reports is mixed
+  into a single sound. `Ctrl+F1` opens a tutorial that plays each cue on its own,
+  and chooses whether the cursor answers with sounds, speech, or both.
+- ⏭️ **Still to come — quality of life and positional audio**: key remapping,
+  the rest of the verbosity settings, world-map sonar and the destination
+  beacon. The map already gives direction and distance in words, `Ctrl+F1`
+  already chooses what the tile cursor answers with, and the fixed keys below
+  cover the complete playable loop.
 
-In short: version 1.0 makes a complete campaign playable by ear from the main
-menu to the end screen, and the practice battles provide a repeatable place to
-learn its tactical combat. Rare, non-blocking verification gaps are documented
-below; remapping, verbosity and world-map audio positioning are deliberately
-scheduled after 1.0.
+In short: a complete campaign is playable by ear from the main menu to the end
+screen, and the practice battles provide a repeatable place to learn its tactical
+combat. Since 1.0 the battlefield has gained a positional sonar and the world
+map has gained a geography of its own — measured marches, named regions with their
+fog of war, and the towns around any place. Rare, non-blocking verification gaps
+are documented below; key remapping and world-map audio positioning are
+deliberately scheduled after 1.0.
 
 ---
 
@@ -222,6 +235,14 @@ market, a confirmation — as a list, one key per row, navigated like any other:
 Up/Down/Home/End walk it, Escape or F1 again closes it. It reads the surface that
 would receive your next keystroke, so it is never a menu of keys you cannot use.
 
+**Ctrl+F1 opens the mod's own options**, in combat and on the world map: Up and
+Down walk the settings, Left and Right change one, Escape closes. The first
+setting chooses what the tile cursor answers with — sounds and speech, sounds
+only, or speech only — for the facts the mod carries both ways; explicit
+inspection with `V` and `Shift+V` is never affected by it. The second opens a
+sound tutorial that plays each cue on its own, so the battlefield's sounds can be
+learned away from a battle: Up and Down walk them, Space plays the focused one.
+
 > **One deliberate change to vanilla**: in combat, vanilla binds **End** to
 > "wait turn", the same key every list here uses for "last entry". A blind
 > player cannot see which of the two is in front of them, and spending a turn is
@@ -252,16 +273,19 @@ accident.
 | Key | Action |
 |---|---|
 | Q W E / A S D | Move the company one neighbouring hex; hold Shift to keep marching; Space stops and pauses. Crossing into another region, or another sector of the current region, is announced automatically |
-| Enter | Enter the settlement or location the company is standing on, or engage a hostile party at contact range |
+| Enter | Enter the settlement or location the company is standing on, or engage a hostile party at contact range; **Ctrl+Enter** attacks a party you are allied with, which breaks that alliance |
+| G | What is left of the march under way: where the company is going, how far is left and roughly how long. It answers at any point of a journey |
+| Shift+G | Measure a trip without ordering it — to the place or party a list has focused, or to the map explorer's cursor |
 | X | The hex the company stands on, in one breath: terrain, any road or river and the way it runs, then each trail of footprints crossing it and the directions it runs. The quick version of V, meant to be tapped between marching steps |
 | V | The same hex as a navigable list: terrain, roads and rivers, place, parties and trails, one row at a time, with Enter on a place or party |
 | Z | Read the named region and the company's position within it — for example, “East of Glaucious Domain” |
-| F2 | Two categories, switched with Page Down/Page Up. **Company status** has day and time, brothers, crowns with daily wages and days covered, food, supplies with total repair time, medicine with total healing time and cost, active contract with objectives, and ambition; Enter cancels the focused contract or ambition after its native confirmation. **Wounded brothers** lists each affected man with missing health, light-wound recovery and every temporary injury's remaining day or day range |
-| F1 | The keys that work right here (see above) |
-| B | Known places: settlements, locations and landmarks. Every row includes the place's position within its named region, and a settlement row also names its owning faction. Page Down/Page Up switch category, V opens details (V or Escape closes them), N opens what lies around the focused place, Enter travels there or enters, B closes |
+| Shift+Z | The regions you have explored, as a list: what each one is known to hold, how much of it has been walked and which way the rest of it lies. V or Enter opens a region's known places, Page Down/Page Up switch between land and sea, Shift+Z closes |
+| F2 | Two categories, switched with Page Down/Page Up. **Company status** has day and time, brothers, crowns with daily wages and days covered, food, supplies with total repair time, medicine with total healing time and cost, what the ground the company is standing on costs in rations when it costs more than flat ground, active contract with objectives, and ambition; Enter cancels the focused contract or ambition after its native confirmation. **Wounded brothers** lists each affected man with missing health, light-wound recovery and every temporary injury's remaining day or day range |
+| F1 | The keys that work right here (see above); **Ctrl+F1** opens the mod options and the sound tutorial |
+| B | Known places, in four categories: settlements, locations, landmarks and the objectives your contracts point at. Every row includes the place's position within its named region; a settlement row also names its owning faction and how that faction stands with you. Page Down/Page Up switch category, V opens details (V or Escape closes them), N opens what lies around the focused place, Enter travels there or enters, Shift+Enter measures the trip without ordering it, B closes |
 | N | Inside `B` or `Shift+B`: the settlements around the focused place, measured from **it** and not from the company. Escape goes back a step, V opens a neighbour's details (see below) |
 | Shift+B | The parties currently in sight, same navigation |
-| Shift+F | Count the tracks currently inside the company's vision and group them by direction; plain F keeps its native show/hide-tracking action |
+| Shift+F | Name who has crossed the ground currently inside the company's vision, and the directions each was found in; plain F keeps its native show/hide-tracking action |
 | Shift+R | Count the discovered road segments currently inside the company's vision and group them by direction; plain R still opens factions and relations |
 | M | Map explorer on/off (see below) |
 | T | Make or break camp (native); **Shift+T** explains the current camp state without changing it |
@@ -277,6 +301,11 @@ gap — at six, four and two tiles, the last with a warning that contact is a st
 away — with the distance and bearing each time. It fires on the distance, not on
 who moved, so marching at a camped party says it too.
 
+Two parties that meet away from the company and fight it out are announced as
+well — who fell upon whom, and how far off it is — since nothing else would tell
+you the road ahead has just been cleared, or that the caravan you were escorting
+is under attack. A party allied with the company is named as the ally it is.
+
 **Map explorer (M)** is a cursor that walks the map without moving the company,
 so you can survey what is around before committing to a march:
 
@@ -286,7 +315,7 @@ so you can survey what is around before committing to a march:
 | X | Bring the cursor back to the company and read that hex the same way; **Shift+X** reports the company's bearing and distance from it |
 | Z | Read the named region under the cursor and the cursor's position within it; a hex the company has never explored answers that instead |
 | V | Read the cursor's tile as a list instead, one row at a time. Enter acts on the focused place or party |
-| G | Send the company to the cursor tile |
+| G | Send the company to the cursor tile, with the route measured aloud; **Shift+G** measures that same trip without ordering it |
 | M | Leave the mode |
 
 **Roads and rivers are read like a trail**, with the directions they run — "on a
@@ -302,14 +331,50 @@ Footprints keep the game's own asymmetry: the family of whoever passed is always
 read, but the exact party type only if you have hired a Lookout — the same thing
 a sighted player gets from the sprite. `Shift+F` is the quick overview: it scans
 only the company's current vision circle — including night, terrain, camp and
-Lookout modifiers — and says, for example, "3 tracks to the northeast and 1 track
-to the southwest." One count is one live trail type on one tile, the finest count
-the game's footprint query exposes.
+Lookout modifiers — and names who crossed it, with the directions each was found
+in: "Tracks: brigands to the north and southeast, and a caravan at your
+position." It groups by who passed rather than counting prints, because a count
+cannot tell one party crossing three hexes from three parties crossing one, and
+here it is the identity that decides whether to march or to wait.
 
 `Shift+R` applies the same quick-overview pattern to roads: it scans that current
 vision circle, respects fog of war and groups discovered road hexes by direction.
 It also says whether the company is standing on a road. Plain `R` keeps opening
 the factions and relations screen.
+
+**Every march is measured (G, Shift+G).** Ordering the company to a town twenty
+tiles off used to say one word and then nothing until it arrived. Every travel
+order now carries its route, in the order a sighted player reads it off the path
+the game draws:
+
+> *Travelling to Ravensburg. 23 tiles to walk, 14 of them by road, 2 of them
+> through rivers, about a day and 4 hours away. Through Glaucious Domain and the
+> Windward Reach. Passing Kirchdorf on the way. The route passes 3 tiles from a
+> band of brigands. One more is close to it. Your food runs out before you
+> arrive.*
+
+The tile figure says "to walk" because it is the length of the marched path,
+while every list row beside it counts tiles as the crow flies; a road bending
+around a lake makes the two differ by a third. The time is spoken as an estimate:
+the sun sets on a long march, and following the clock through it would mean
+simulating it. The named areas are given only when the route leaves the one the
+company already stands in, the towns are the ones the road actually goes by
+rather than everything near it, and the food line is silent unless the larder
+gives out first — it divides exactly as `F2` and the daily upkeep warning do, so
+no two of them can disagree. Only the nearest hostile is named and the rest are
+counted: walking past three warbands is not the news that walking past one is.
+
+`G` asks the same question at any point of a march — where the company is going,
+how far is left, how long — and says the company is not going anywhere when it is
+standing still. While chasing a party it reports the pursuit and the current gap
+instead, since a party walks out from under any route measured to it.
+
+`Shift+G`, or `Shift+Enter` on a list row, measures a trip **without** ordering
+it, which is the question worth asking before spending two game days on the
+answer; in the map explorer it measures to the cursor. Unexplored ground has no
+route to measure — the engine marches straight at it rather than routing through
+— so the straight-line distance is given instead, and a destination with no route
+over explored ground says so outright.
 
 Regions are generated separately from settlements: one can contain no towns, one
 town or several. `Z` therefore reads the region stored on the current map tile,
@@ -325,6 +390,52 @@ A region is only ever named on ground the company has already explored. The map
 tiles keep their region under fog of war, so without this the `M` cursor could
 name an area the map has not yet shown; an unexplored hex now answers
 “Unexplored ground, no region known.” instead.
+
+**The regions you have explored (Shift+Z).** `Z` answers where the company stands
+inside one named area; `Shift+Z` answers which areas the campaign knows at all.
+It is also the mod's only readout of fog of war — the one thing a sighted player
+takes off the map at a glance and a blind one had no equivalent for:
+
+> *Regions explored: 7. The company is in the northwest of the known world. Use
+> Up and Down to review; Page Up and Page Down switch between land and sea; V
+> lists the places known in the focused region, and Enter opens the same list.
+> Press Shift plus Z to close.*
+> *Glaucious Domain. You are here, in its south. 2 settlements and 1 location
+> known. 64 percent explored, unexplored ground to the northeast.*
+
+A row names the area, places it — the company's own region says where inside it,
+the rest give distance and bearing — says what it is known to hold, and closes
+with how much of it has been walked and which way the rest of it lies. The header
+says where in the world the company is before it says what the keys do, because
+region names are local by nature and never answer that question.
+
+`V` or `Enter` opens a region's known settlements and locations as a sub-list,
+where `Enter` travels to one and `Shift+Enter` measures the trip instead. Page
+Down and Page Up switch between land and sea, since ocean regions are named
+regions too and hold no places at all.
+
+Fog of war is honoured throughout: a region with not one explored tile is not
+listed, the places counted are the ones `B` would already list, and attached
+farms and mines stay out of the counts exactly as they do there. The percentage
+is the mod's own arithmetic rather than the figure vanilla stores, which most
+campaigns never recompute at all.
+
+**What the map is pointing at, and how a town stands with you.** `B` has a fourth
+category beside settlements, locations and landmarks: the objectives your
+contracts are pointing you at. It holds the destination a contract has marked —
+whatever kind of place that is — and the party you are escorting, which is an
+objective that moves.
+
+A settlement's details used to read out two unlabelled "Relations: Friendly"
+lines, because vanilla prints the standing alone and leaves whose standing it is
+to the banner drawn beside it. Those rows now name the faction, say whether it is
+the people living in the town or the house that rules it, and carry the same 0 to
+100 figure the factions screen shows. The one word also rides on the settlement's
+own row in `B` and in the neighbours list below, since how a faction stands with
+you is what decides whether the gate opens at all.
+
+The details header names what is being inspected and counts its rows: several
+keystrokes down a sub-list, "Details" answered neither whose nor how many.
 
 **Which towns lie near which (N).** Everything above is measured from where the
 company is standing, and so it is true only until the next march. A sighted
@@ -447,18 +558,19 @@ the button.
 | P | Open the pickable items under the active brother; Up/Down chooses one, Enter moves it to the backpack, P or Escape closes |
 | T | Active brother's live resources: action points and fatigue |
 | Shift+T | Unit under the cursor: whether it is acting now, has finished its turn or acts in N turns, plus current/maximum fatigue |
-| Tab | Turn order for the round |
+| Tab | Turn order for the round; each enemy is named with the weapon it carries |
 | B | Visible enemies sorted by distance, with range and each enemy's equipped weapon |
 | Shift+B | Enemies adjacent to the cursor tile, each with its equipped weapon and clock direction (would I be surrounded if I moved there?) |
 | Number row / numpad | Use skill 1-10 (the game's native shortcut) |
 | C / I | Character sheet (see above) |
 | R | End round (native; its confirmation dialog is navigable) |
 | Space | Wait turn (native) |
-| F1 | The keys that work right here (see above) |
+| F1 | The keys that work right here (see above); **Ctrl+F1** opens the mod options and the sound tutorial |
 
 Whenever these controls focus a visible ally or enemy, the tactical sonar starts
-alongside the spoken tile readout. Its ten logical cues combine five timing
-patterns with two musical identities:
+alongside the spoken tile readout. The unit's own ten cues combine five timing
+patterns with two musical identities; the hex it is standing on, and the state it
+is in, have cues of their own:
 
 - **Ally:** the chord G3+D4. One 250 ms pulse means one turn; two pulses occupy
   400 ms; three occupy 600 ms; one continuous 400 ms pulse means more than three.
@@ -480,6 +592,13 @@ patterns with two musical identities:
   can stand on — a tree, a boulder, a wall, deep water. Its texture is what
   identifies it, so it is recognisable before any note is, and it too plays on any
   hex.
+- **A body on the ground:** its own cue, on any hex holding a corpse, whether or
+  not a unit is standing on it, so skills that consume bodies can be aimed by
+  ear.
+- **Morale:** the focused unit's morale sounds with its cue, one recording per
+  state. These and the corpse cue are the sonar's only recordings, in
+  `companion/sounds/` beside the executable; a file that is missing or unreadable
+  costs the recording and never the cue.
 
 Where a hex reports several of these at once — a unit acting in three turns, on
 high ground, beside an obstacle — they are mixed into a single waveform and
@@ -507,10 +626,14 @@ sweep stays fast:
   reach this turn, or that there is no path at all. These are the game's own
   numbers, from the same navigator the mouse hover prices its path with.
 
-With a **targeted skill armed**, the tile cursor adds "valid target, N% to hit" /
-"not a valid target" for the focused tile, and G uses it there; the walking cost
-steps aside there, since the question has already been answered. Arming and
-cancelling a skill are both announced.
+With a **targeted skill armed**, the hit chance leads the tile readout and leads
+it alone — "62 percent to hit" before the ground, the unit and everything else on
+the hex — because it is the one number the skill was armed to ask about, and the
+rest is what you interrupt through once you have heard it. A tile that cannot be
+targeted says so, and says it first; a legal target the skill can report no chance
+for stays quiet, and you learn it is legal by hearing no refusal. `G` uses the
+skill there, and the walking cost steps aside, since the question has already been
+answered. Arming and cancelling a skill are both announced.
 
 The cursor also reads corpses, cover, decorations and every item lying on a tile,
 so skills that consume bodies can be aimed by ear and recoverable weapons or
@@ -587,11 +710,14 @@ in the real game.
   in-battle equipment changes; retreat and confirmation dialogs; result screen
   with per-item looting.
 - **Phase 4 — World map.** Directional movement and arrivals; camping; the
-  perception-safe survey of places and parties; the company and objectives
-  readout, with abandoning an ambition; the map explorer cursor with
-  travel-to-tile, roads, rivers and footprints; directional summaries of tracks
-  and roads in sight; threats announced again as they close in; keyboard entry
-  into settlements and the town screen.
+  perception-safe survey of places, contract objectives and parties; the company
+  and objectives readout, with abandoning an ambition; the map explorer cursor
+  with travel-to-tile, roads, rivers and footprints; summaries of who crossed the
+  ground in sight and of the roads in it; threats announced again as they close
+  in, and battles between other parties; keyboard entry into settlements and the
+  town screen; measured routes for every march and for trips not yet ordered;
+  named regions, the list of those explored with their fog of war, and the towns
+  around any place.
 - **Phase 5 — Special screens.** Obituary, factions and relations, the Retinue
   with accessible confirmations, and the end-of-campaign screen.
 - **Contextual key help (F1)** on every surface the mod drives.
@@ -605,9 +731,10 @@ in the real game.
 - **A keyboard-navigation review** for any event whose focus the generic event
   screen does not cover.
 - Refresh the settlement contract list immediately after accepting a contract.
-- After 1.0: **key remapping and configurable verbosity**, followed by the
-  remaining tunable constants. Tactical-sonar settings already live in
-  `companion/sonar.json` next to the executable.
+- **Key remapping**, and the tunable constants that do not have a home yet.
+  Verbosity has made a start: `Ctrl+F1` already chooses what the tile cursor
+  answers with, and the tactical-sonar settings live in `companion/sonar.json`
+  next to the executable.
 
 After 1.0: **world-map positional sonar** (settlements, contracts, enemy
 parties, locations) and a **persistent beacon** for the chosen destination.
