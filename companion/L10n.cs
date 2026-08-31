@@ -240,9 +240,13 @@ namespace TheUnseenBanner.Companion
             ["tile.no_allies"] = "No other allies on the battlefield.",
             // Target preview appended to the tile readout while a skill is armed
             // (phase 3.3).
-            ["tile.target.valid"] = "Valid target.",
+            // A hit chance is the question the player armed the skill to ask, so it
+            // opens the readout and says nothing else: "valid target" in front of a
+            // number is a word that adds no information to the number. A target that
+            // cannot be hit at all still has to say so, and a legal target with no
+            // chance to report says nothing rather than announcing its own legality.
             ["tile.target.invalid"] = "Not a valid target.",
-            ["tile.target.hit"] = "Valid target, {0} percent to hit.",
+            ["tile.target.hit"] = "{0} percent to hit.",
             // Height, zone of control and movement cost, spoken last of all so they
             // never delay the part of the readout the player already navigates by.
             // Height is relative to the active man and silent when level with him.

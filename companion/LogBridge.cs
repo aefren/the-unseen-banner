@@ -1615,9 +1615,12 @@ namespace TheUnseenBanner.Companion
 
             // With a skill armed the Squirrel side packs two extra fields: whether
             // the tile is a legal target ("1"/"0") and, for an attackable actor on
-            // it, the hit chance (an int, or "-" when it does not apply).
+            // it, the hit chance (an int, or "-" when it does not apply). It LEADS
+            // the readout: with a skill armed the hit chance is the whole question,
+            // and everything else on the hex is what the player interrupts through
+            // once he has heard it.
             string target = ComposeTarget(parts);
-            if (target.Length > 0) readout += " " + target;
+            if (target.Length > 0) readout = target + " " + readout;
 
             // Zone of control and movement cost close the readout, after everything it
             // already said. They are additions to a sweep the player already knows by
@@ -1725,10 +1728,10 @@ namespace TheUnseenBanner.Companion
             if (targetable == "0") return L10n.T("tile.target.invalid");
             if (targetable != "1") return "";
 
+            // A legal target the skill can report no chance for keeps quiet: the
+            // player learns it is legal by hearing no refusal.
             string hitText = parts.Length > targetIndex + 1 ? parts[targetIndex + 1] : "-";
-            return int.TryParse(hitText, out int hit)
-                ? L10n.F("tile.target.hit", hit)
-                : L10n.T("tile.target.valid");
+            return int.TryParse(hitText, out int hit) ? L10n.F("tile.target.hit", hit) : "";
         }
 
         /// <summary>Compose a skill-armed announcement (phase 3.3). detail is
