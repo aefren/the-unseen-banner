@@ -523,6 +523,17 @@ To recover one during battle, first move the active brother onto its hex and pre
 game's native ground-to-backpack action. Its Action Point cost, Quick Hands, free
 bag space and every ordinary inventory restriction are therefore unchanged.
 
+Every unit you do not command — enemies, hired sellswords, war dogs — reports its
+own movement as it happens: "Brigand Raider with Short Sword moves 3 tiles toward
+Hans." The count is the ground gained — how far it ended from where it set out, so a
+charge stopped after two tiles reports two — and the name at the end is the
+nearest unit on the other side, with *toward* or *away
+from* according to whether the move closed or opened that distance. The game
+itself logs only what a unit does when it arrives, so an advancing line used to be
+silent until it struck. Units hidden from you neither report nor are named, and
+these lines share the combat log's queue, so any cursor key clears a backlog when a
+whole warband moves at once.
+
 ### Before and after the battle
 
 **Encounter dialog** (the scout report before a fight): Up/Down/Home/End walk

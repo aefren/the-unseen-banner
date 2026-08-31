@@ -147,6 +147,7 @@ namespace TheUnseenBanner.Companion
                     "tile.readout" => ComposeTileReadout(
                         valor, texto, detalle, cadaver, comparacion, suelo, arma),
                     "combat.log" => ComposeCombatLog(texto),
+                    "combat.move.unit" => ComposeUnitMove(texto, valor, detalle),
                     "combat.skill.selected" => ComposeSkillSelected(texto, valor, detalle),
                     "combat.move" => ComposeMove(valor),
                     "combat.ground.item" => ComposeGroundItem(texto, valor, detalle),
@@ -1453,6 +1454,31 @@ namespace TheUnseenBanner.Companion
         private static string Field(string[] parts, int index)
         {
             return index < parts.Length ? parts[index] : "";
+        }
+
+        /// <summary>A unit the player does not command finished a walk. Squirrel
+        /// packs "tiles|direction|reference": how far it actually went, whether it
+        /// closed or opened the distance to the nearest unit on the other side, and
+        /// who that unit is. The last two are empty when there was nobody to measure
+        /// against — an enemy walking alone on an empty field still says how far.
+        /// </summary>
+        private static string ComposeUnitMove(string name, string weapon, string detail)
+        {
+            string[] p = detail.Split('|', 3);
+            string tiles = Field(p, 0);
+            string direction = Field(p, 1);
+            string reference = Field(p, 2);
+
+            string subject = weapon.Length > 0
+                ? L10n.F("combat.move.unit.armed", name, weapon)
+                : name;
+            string distance = tiles == "1"
+                ? L10n.T("combat.move.unit.tile")
+                : L10n.F("combat.move.unit.tiles", tiles);
+
+            return direction.Length == 0 || reference.Length == 0
+                ? L10n.F("combat.move.unit", subject, distance)
+                : L10n.F("combat.move.unit." + direction, subject, distance, reference);
         }
 
         private static string ComposeFormationSummary(string active, string detail)

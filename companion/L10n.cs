@@ -270,6 +270,18 @@ namespace TheUnseenBanner.Companion
             ["combat.move.blocked"] = "Can't reach that tile.",
             ["combat.move.no_ap"] = "Not enough action points to move.",
             ["combat.move.rooted"] = "You are rooted and can't move.",
+            // A unit the player does not command finished a walk. Who moved comes
+            // first with the weapon in its hand — on a battlefield that is the same
+            // question as "how dangerous is it that this reached me" — then how far,
+            // then whom it closed on or left behind. The reference unit is the
+            // nearest one on the other side, which is what a sighted player reads off
+            // the screen without being told the AI's intent.
+            ["combat.move.unit"] = "{0} moves {1}.",
+            ["combat.move.unit.toward"] = "{0} moves {1} toward {2}.",
+            ["combat.move.unit.away"] = "{0} moves {1} away from {2}.",
+            ["combat.move.unit.armed"] = "{0} with {1}",
+            ["combat.move.unit.tile"] = "1 tile",
+            ["combat.move.unit.tiles"] = "{0} tiles",
             ["combat.log.rolls"] = "(rolls {0}, {1})",
             // On-demand readouts (phase 3.4).
             ["combat.status"] = "{0} of {1} action points. Fatigue {2} of {3}.",

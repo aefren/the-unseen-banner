@@ -10621,6 +10621,192 @@
 	}
 };
 
+// Movement of the units the player does not move himself. Vanilla logs what a
+// unit DOES — "X uses Y and hits Z" — and never that it crossed half the field to
+// get there, so a line of brigands closing in was silent until the moment it
+// struck, and a routed archer walking out of the fight was silent altogether. The
+// engine brackets each travel order with onMovementStart/onMovementFinish and
+// calls onMovementStep once per tile actually entered, which is the one funnel
+// that covers ordinary AI walking, a charge, a flanking run and a rout alike —
+// instead of a hook per AI behaviour.
+//
+// Spoken on the queue channel, beside the combat log: it is the same kind of fact
+// and must arrive in the same order as the attack that follows it. An interrupt
+// (any cursor key) empties that queue, which is the player's way out when a whole
+// warband moves at once.
+//
+// Never for a unit hidden from the player, and never naming a hidden one: a step
+// heard from an invisible enemy would report exactly what the fog is keeping.
+::UnseenBanner.MoveWatch <- {
+	m = {
+		// Entity ID -> { actor, from = origin tile, at = tile it stands on now,
+		// steps = tiles walked, arrived = the engine has reported the walk over,
+		// last = real time of the last sign of life }.
+		Pending = {}
+	},
+	// How long after the engine reports a walk over it is spoken, in REAL seconds
+	// (not virtual: the game's speed setting must not move when this fires). The
+	// window exists because one move can arrive as several travel orders — a path
+	// recomputed around a corpse, a leg stopped by a zone of control — and anything
+	// that resumes inside it is the same walk still going on. It stays short so the
+	// line lands before the attack the unit walked over to make.
+	SettleSeconds = 0.35,
+	// Housekeeping only: a travel whose end is never reported is forgotten after
+	// this long. Generous on purpose — a walk the engine animates slowly must never
+	// be mistaken for an abandoned one, and a record left standing costs nothing
+	// anyway, since the unit's next move resets it before measuring.
+	StrandedSeconds = 8.0,
+	function reset()
+	{
+		this.m.Pending = {};
+	},
+	// A brother walks because the player sent him there and already knows it. Every
+	// other unit on the field — enemy, hired sellsword, war dog — moves on its own,
+	// and that move is exactly what a sighted player watches and a blind one lost.
+	function watches(_actor)
+	{
+		return _actor != null && !_actor.isPlayerControlled();
+	},
+	function onStart(_actor, _from, _now)
+	{
+		if (_actor == null || !this.watches(_actor)) return;
+		local id = _actor.getID();
+		if (id in this.m.Pending)
+		{
+			// A leg that resumes inside the settle window is the same walk: it keeps
+			// the tile it first set out from, so what is spoken is the whole move
+			// rather than its last stretch. Anything later is a new move, and measures
+			// itself from where it now stands.
+			local open = this.m.Pending[id];
+			if (_now - open.last < this.SettleSeconds)
+			{
+				open.arrived = false;
+				open.last = _now;
+				return;
+			}
+		}
+		this.m.Pending[id] <- {
+			actor = _actor,
+			from = _from,
+			at = _from,
+			steps = 0,
+			arrived = false,
+			last = _now
+		};
+	},
+	function onFinish(_actor, _to, _now)
+	{
+		if (_actor == null || _to == null) return;
+		local id = _actor.getID();
+		if (!(id in this.m.Pending)) return;
+		local rec = this.m.Pending[id];
+		rec.at = _to;
+		rec.arrived = true;
+		rec.last = _now;
+	},
+	// Who the move was toward. The engine's own answer lives inside whichever AI
+	// behaviour is driving the unit — a different m.TargetActor per behaviour class,
+	// and several behaviours have none at all — so this reads the field instead: of
+	// everything hostile to the mover, the unit it ended up nearest to, and whether
+	// it closed or opened the distance getting there. That is what a sighted player
+	// takes from watching the move, and it holds for a charge, a flanking run and a
+	// retreat without asking the AI anything.
+	function reference(_actor, _from, _to)
+	{
+		local moverWithPlayer = _actor.isPlayerControlled() || _actor.isAlliedWithPlayer();
+		local best = null;
+		local bestDistance = 0;
+		foreach( e in ::Tactical.Entities.getAllInstancesAsArray() )
+		{
+			if (e == null || !e.isAlive() || !e.isPlacedOnMap()) continue;
+			if (e.getID() == _actor.getID()) continue;
+			// Only the side the mover is not on: an enemy is measured against the
+			// company, a sellsword of ours against the enemy he is closing on.
+			if ((e.isPlayerControlled() || e.isAlliedWithPlayer()) == moverWithPlayer)
+				continue;
+			// The company's own men are always known; anything else has to be in sight
+			// before it can be named.
+			if (!e.isPlayerControlled() && e.isHiddenToPlayer()) continue;
+			local tile = e.getTile();
+			if (tile == null) continue;
+			local d = _to.getDistanceTo(tile);
+			if (best == null || d < bestDistance)
+			{
+				best = e;
+				bestDistance = d;
+			}
+		}
+		if (best == null) return null;
+
+		local before = _from != null ? _from.getDistanceTo(best.getTile()) : bestDistance;
+		local dir = "";
+		if (bestDistance < before) dir = "toward";
+		else if (bestDistance > before) dir = "away";
+		return { name = best.getName(), dir = dir };
+	},
+	// One pass per frame over what is moving right now, which is nothing at all for
+	// most of a battle. It watches the tile the unit stands on, because the engine
+	// tells us nothing between setting out and arriving: actor.onMovementStep exists
+	// and looks like the per-tile funnel, but it is never delivered for AI-driven
+	// travel (verified in play — every enemy walk reports its start and its end, and
+	// a step count taken from that callback stays at zero). In practice the tile
+	// changes once, early, and the sprite walks the rest: the engine relocates the
+	// unit and animates afterwards. So this is a floor under the distance, not the
+	// path — what carries the measure is the two tiles the brackets give.
+	function onUpdate(_now)
+	{
+		if (this.m.Pending.len() == 0) return;
+		local done = [];
+		foreach( id, rec in this.m.Pending )
+		{
+			if (rec.actor == null || !rec.actor.isAlive() || !rec.actor.isPlacedOnMap())
+			{
+				done.push(id);
+				continue;
+			}
+
+			local tile = rec.actor.getTile();
+			if (tile != null && (rec.at == null || tile.ID != rec.at.ID))
+			{
+				rec.at = tile;
+				rec.steps += 1;
+				rec.arrived = false;
+				rec.last = _now;
+			}
+
+			local idle = _now - rec.last;
+			if (!rec.arrived)
+			{
+				if (idle >= this.StrandedSeconds) done.push(id);
+				continue;
+			}
+			if (idle < this.SettleSeconds) continue;
+			done.push(id);
+			this.announce(rec);
+		}
+		foreach( id in done ) delete this.m.Pending[id];
+	},
+	function announce(_rec)
+	{
+		local actor = _rec.actor;
+		local to = _rec.at;
+		// Two measures of one walk, and the larger is the honest one. Normally it is
+		// the ground gained — the distance from the tile it set out on to the one it
+		// stopped on — which is also why a charge stopped after two tiles by a spear
+		// wall reports two and not the five it set out to walk. The tiles seen
+		// crossed only win where a unit came back round to near where it started.
+		local reach = _rec.from != null && to != null ? _rec.from.getDistanceTo(to) : 0;
+		local tiles = _rec.steps > reach ? _rec.steps : reach;
+		if (to == null || actor.isHiddenToPlayer() || tiles <= 0) return;
+
+		local ref = this.reference(actor, _rec.from, to);
+		::UnseenBanner.sendMessage("queue", actor.getName(), "combat.move.unit",
+			::UnseenBanner.TileCursor.weaponName(actor),
+			"" + tiles + "|" + (ref != null ? ref.dir : "")
+				+ "|" + (ref != null ? ref.name : ""));
+	}
+};
+
 // Acting on the focused tile (phase 3.3). The tile cursor lets a blind player
 // survey the field; this is the other half — committing to a tile. One key, G
 // (the letter cluster's numpad is the vanilla skill hotkeys and enter/F already
@@ -16883,6 +17069,28 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 	}
 });
 
+// Every unit's movement, at the one place the engine funnels it through. The base
+// actor is hooked rather than each enemy script: the four entities that override a
+// movement callback (lindwurm, flying skull, sand golem, lich) all delegate to this
+// class, so one hook covers the bestiary and whatever a DLC or another mod adds.
+// Only the two brackets are taken. actor.onMovementStep exists and looks like the
+// per-tile funnel, but the engine never delivers it for AI-driven travel — verified
+// in play: start and finish arrive for every enemy walk, a step count taken from it
+// stays at zero — so the distance is measured from the two tiles instead.
+::UnseenBanner.Mod.hook("scripts/entity/tactical/actor", function(q) {
+	q.onMovementStart = @(__original) function( _tile, _numTiles )
+	{
+		__original(_tile, _numTiles);
+		::UnseenBanner.MoveWatch.onStart(this, _tile, this.Time.getRealTimeF());
+	}
+
+	q.onMovementFinish = @(__original) function( _tile )
+	{
+		__original(_tile);
+		::UnseenBanner.MoveWatch.onFinish(this, _tile, this.Time.getRealTimeF());
+	}
+});
+
 // Combat log funnel (phase 3.1). Every combat line the game writes to the
 // tactical event log passes through log() / logEx() on this module, so we tap
 // both and forward the text to the companion. log_newline() is left alone: it
@@ -16910,6 +17118,14 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 // so a sighted tester can still pan. Every other key falls through untouched,
 // including the number-row and numpad skill hotkeys.
 ::UnseenBanner.Mod.hook("scripts/states/tactical_state", function(q) {
+	// Every frame of a battle, and deliberately the smallest possible one: the move
+	// watcher's table is empty except while something is actually walking.
+	q.onUpdate = @(__original) function()
+	{
+		__original();
+		::UnseenBanner.MoveWatch.onUpdate(this.Time.getRealTimeF());
+	}
+
 	q.onInit = @(__original) function()
 	{
 		__original();
@@ -16922,6 +17138,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		::UnseenBanner.TileCursor.reset();
 		::UnseenBanner.GroundPickup.reset();
 		::UnseenBanner.SheetNav.reset();
+		::UnseenBanner.MoveWatch.reset();
 		::UnseenBanner.CombatResult.reset();
 		::UnseenBanner.DialogNav.reset();
 		::UnseenBanner.TacticalDialogNav.reset();
@@ -16946,6 +17163,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		::UnseenBanner.MenuNav.reset();
 		::UnseenBanner.TileCursor.reset();
 		::UnseenBanner.GroundPickup.reset();
+		::UnseenBanner.MoveWatch.reset();
 		::UnseenBanner.CombatResult.reset();
 		::UnseenBanner.DialogNav.reset();
 		::UnseenBanner.TacticalDialogNav.reset();
