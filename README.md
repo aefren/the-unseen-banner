@@ -404,7 +404,7 @@ different depth in each.
 | Backpack | Each bag slot; Enter opens its actions (equip, use, move, mark for repair) |
 | Stash | The company stash, with the same action menu |
 | Perks | Every perk, taken and available; Enter buys the focused one when the brother has a point to spend |
-| Formation | The 27 formation slots; Enter picks a brother up and places them, Escape cancels an armed move |
+| Formation | The battle order walked as a field rather than as a list, and oriented as it will stand on the ground: the front line on the right, the back line and the reserve to its left, nine positions running north to south in each. **Q, W, E, A, S and D** are the same six hex neighbours the tile cursor uses in battle — W and S walk one line, E and D cross toward the front line, Q and A toward the back, with E and A keeping the position and D and Q sliding one along. Each slot says who stands there, his level and the four pieces that decide a line — both hands, head and body, named without slot labels — and then where that is; the line is named only when you cross into another one. Up/Down still walk all 27 slots in order. Enter picks a brother up and places them, Escape cancels an armed move |
 
 **In battle** it is a single flat list — the sheet, ending with the backpack
 slots. Enter on an occupied slot opens its equip action, and a second Enter
@@ -414,7 +414,9 @@ Everywhere: Up/Down and Home/End navigate, V opens the focused row's native
 details (a row with several details becomes its own sub-list), Enter on the
 identity row renames the brother, and A/D — or Left/Right, or Tab — switch
 brother while keeping your position in the list, so attributes can be compared
-quickly. C, I or Escape close the screen.
+quickly. In the Formation section A and D walk the field instead; Left/Right and
+Tab still switch brother there. C, I or Escape close the screen. While the screen
+is up it also swallows Q, W, E and S, so the map behind it never pans.
 
 **Delete**, on the identity row, dismisses that brother from the company — the
 mouse-only button next to the portrait in vanilla. It opens a confirmation with

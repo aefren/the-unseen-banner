@@ -617,14 +617,23 @@ namespace TheUnseenBanner.Companion
             ["world.character.levelup.remaining.none"] = "No level ups left for this brother.",
             ["world.inventory.action.rename"] = "Change name and title",
             ["world.inventory.action.levelup_open"] = "Spend the level up on attributes",
-            ["world.character.formation.summary"] = "Deployed: {0} of {1}. Reserves: {2}. Use Up and Down to review the 27 formation slots. On an occupied slot, press Enter to move that brother.",
-            ["world.character.formation.slot"] = "{0}, position {1}: {2}.",
+            ["world.character.formation.summary"] = "Deployed: {0} of {1}. Reserves: {2}. The field stands as it does in battle: the front line on the right, the back line and the reserve to its left, nine positions running north to south in each. The keys are the battlefield's own six. W and S walk one line, north and south. E and D cross toward the front line, Q and A toward the back; E and A keep the position, D and Q slide one along, the way the hexes do. Up and Down still walk all 27 slots in order. On an occupied slot, press Enter to move that brother.",
+            // A slot says who stands in it and what he carries before it says where
+            // that is: the man is what the field is walked for, and the position only
+            // confirms a move the player just made. The line is named just when the
+            // cursor crosses into another one, and the four pieces are named without
+            // their slot labels — they always arrive in the same order.
+            ["world.character.formation.occupant"] = "{0}, level {1}.",
+            ["world.character.formation.gear"] = "{0}.",
+            ["world.character.formation.place"] = "Position {0}.",
+            ["world.character.formation.place.line"] = "{0}, position {1}.",
+            ["world.character.formation.slot.empty"] = "Empty.",
             ["world.character.formation.line.front"] = "Front line",
             ["world.character.formation.line.back"] = "Back line",
             ["world.character.formation.line.reserve"] = "Reserve",
             ["world.character.formation.selected"] = "Selected brother.",
             ["world.character.formation.move.hint"] = "Press Enter to move this brother.",
-            ["world.character.formation.move.started"] = "Moving {0} from {1}, position {2}. Use Up and Down to choose a destination, then press Enter. Press V or Escape to cancel.",
+            ["world.character.formation.move.started"] = "Moving {0} from {1}, position {2}. Choose a destination with Q, W, E, A, S and D, or with Up and Down, then press Enter. Press V or Escape to cancel.",
             ["world.character.formation.target"] = "{0} Destination for {1}.",
             ["world.character.formation.target.source"] = "{0} This is {1}'s current slot.",
             ["world.character.formation.move.cancelled"] = "Move of {0} cancelled.",
@@ -1633,7 +1642,8 @@ namespace TheUnseenBanner.Companion
             ["help.world.sheet.move"] = "Up, Down, Home and End walk the current section.",
             ["help.world.sheet.details"] = "V opens the focused row's own details.",
             ["help.world.sheet.actions"] = "Enter opens what can be done with the focused row.",
-            ["help.world.sheet.switch"] = "A and D, or Left and Right, or Tab, change brother without losing your place.",
+            ["help.world.sheet.switch"] = "A and D, or Left and Right, or Tab, change brother without losing your place. In the formation section A and D walk the field instead, and Left, Right and Tab change brother there.",
+            ["help.world.sheet.formation"] = "In the formation section the field stands as it does in battle: the front line on the right, the back line and the reserve to its left, nine positions north to south. W and S walk one line, E and D cross toward the front line, Q and A toward the back; E and A keep the position, D and Q slide one along.",
             ["help.world.sheet.close"] = "C, I or Escape closes the screen.",
             ["help.world.town.move"] = "Up, Down, Home and End walk the buildings and the contracts.",
             ["help.world.town.activate"] = "Enter opens the focused building or contract.",

@@ -484,8 +484,15 @@ namespace TheUnseenBanner.Companion
             string[] parts = context.Split('|');
             if (parts.Length < 3) return spoken;
 
-            string position = L10n.F("world.character.position", parts[1], parts[2]);
-            string result = spoken.Length > 0 ? spoken + " " + position : position;
+            // A section may send no counter at all — the formation is walked as a
+            // field, where "entry 12 of 28" counts rows the cursor is not on and says
+            // nothing the slot's own line and position have not already said.
+            string result = spoken;
+            if (parts[1].Length > 0 && parts[2].Length > 0)
+            {
+                string position = L10n.F("world.character.position", parts[1], parts[2]);
+                result = spoken.Length > 0 ? spoken + " " + position : position;
+            }
             bool includeSection = parts.Length > 3 && parts[3] == "1";
             if (!includeSection) return result;
 
@@ -1385,21 +1392,67 @@ namespace TheUnseenBanner.Companion
                 L10n.T("world.character.perk.state." + state));
         }
 
+        /// <summary>A slot of the formation field. Squirrel packs
+        /// "position|selected|level|mainhand|offhand|head|body|sayLine"; the target
+        /// variant appends "|isSourceSlot|sourceName". Split with this cap so an item
+        /// or brother name carrying a separator of its own survives.</summary>
+        private const int FormationFields = 10;
+
         private static string ComposeFormationSlot(string name, string line, string detail)
         {
-            string[] parts = detail.Split('|');
-            string position = parts.Length > 0 ? parts[0] : "";
-            bool selected = parts.Length > 1 && parts[1] == "1";
-            string occupant = name.Length > 0 ? name : L10n.T("world.character.item.empty");
-            string result = L10n.F("world.character.formation.slot",
-                L10n.T("world.character.formation.line." + line), position, occupant);
-            if (selected)
+            string[] p = detail.Split('|', FormationFields);
+            string result = ComposeFormationPresence(name, line, p);
+            if (Field(p, 1) == "1")
             {
                 result += " " + L10n.T("world.character.formation.selected");
             }
             return name.Length > 0
                 ? result + " " + L10n.T("world.character.formation.move.hint")
                 : result;
+        }
+
+        /// <summary>Who stands in a slot, then where that slot is, then what he is
+        /// carrying. The line is named only when the cursor has just crossed into
+        /// another one — walking along one line changes the position and nothing
+        /// else, and naming the line on each of its nine slots is what made the old
+        /// list tiring to walk.</summary>
+        private static string ComposeFormationPresence(string name, string line, string[] p)
+        {
+            string place = Field(p, 7) == "1"
+                ? L10n.F("world.character.formation.place.line",
+                    L10n.T("world.character.formation.line." + line), Field(p, 0))
+                : L10n.F("world.character.formation.place", Field(p, 0));
+            if (name.Length == 0)
+            {
+                return L10n.T("world.character.formation.slot.empty") + " " + place;
+            }
+            string who = L10n.F("world.character.formation.occupant", name, Field(p, 2));
+            string gear = ComposeFormationGear(p);
+            return gear.Length > 0 ? who + " " + gear + " " + place : who + " " + place;
+        }
+
+        /// <summary>What the man is carrying: the two hands and the two pieces of
+        /// armour, named and nothing else. No slot labels — the four always arrive in
+        /// the same order, and "Main hand: … Off hand: …" on every one of 27 slots is
+        /// four words of scaffolding per item for a player who knows his own kit.
+        /// An empty slot is simply not named; a man carrying nothing at all adds no
+        /// clause at all.</summary>
+        private static string ComposeFormationGear(string[] p)
+        {
+            var worn = new List<string>(4);
+            for (int i = 3; i <= 6; i++)
+            {
+                string item = Field(p, i);
+                if (item.Length > 0) worn.Add(item);
+            }
+            return worn.Count == 0
+                ? ""
+                : L10n.F("world.character.formation.gear", string.Join(", ", worn));
+        }
+
+        private static string Field(string[] parts, int index)
+        {
+            return index < parts.Length ? parts[index] : "";
         }
 
         private static string ComposeFormationSummary(string active, string detail)
@@ -1421,14 +1474,10 @@ namespace TheUnseenBanner.Companion
 
         private static string ComposeFormationTarget(string name, string line, string detail)
         {
-            string[] parts = detail.Split('|');
-            string position = parts.Length > 0 ? parts[0] : "";
-            string source = parts.Length > 1 ? parts[1] : "";
-            bool sameSlot = parts.Length > 2 && parts[2] == "1";
-            string occupant = name.Length > 0 ? name : L10n.T("world.character.item.empty");
-            string slot = L10n.F("world.character.formation.slot",
-                L10n.T("world.character.formation.line." + line), position, occupant);
-            return sameSlot
+            string[] p = detail.Split('|', FormationFields);
+            string slot = ComposeFormationPresence(name, line, p);
+            string source = Field(p, 9);
+            return Field(p, 8) == "1"
                 ? L10n.F("world.character.formation.target.source", slot, source)
                 : L10n.F("world.character.formation.target", slot, source);
         }

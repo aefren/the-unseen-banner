@@ -11192,6 +11192,11 @@
 		FormationSourceID = null,
 		FormationSourceSlot = -1,
 		FormationSourceName = "",
+		// The line the last announcement named. The field says "Front line" only
+		// when the cursor crosses into another one; walking along a line changes the
+		// position and nothing else, and hearing the line named on all nine of its
+		// slots is what made the old top-to-bottom list tiring to walk.
+		FormationLastLine = "",
 		// Dismissal confirmation: the brother Delete was pressed on, plus the
 		// options list. Held apart from ActionMode on purpose — this is the one
 		// operation on this screen that permanently removes a man from the roster,
@@ -11241,6 +11246,40 @@
 		[46] = "prev", // Page Up
 		[47] = "next"  // Page Down
 	},
+	// The field as it STANDS ON THE BATTLEFIELD, not as the panel draws it. The panel
+	// stacks the lines top to bottom; the ground does not. The game itself settles it:
+	// tactical_entity_manager.placePlayersInFormation puts slot p at square
+	// x = 13 - p / 9 and y = 19 - p % 9, and higher x is east, higher y north. So the
+	// front line is the company's RIGHT, the back line and the reserve lie to its
+	// left, and each line's nine positions run north to south.
+	//
+	// The six keys are therefore the six hex neighbours the tile cursor already walks
+	// in battle, with the asymmetry a hex grid really has: crossing a line east or
+	// west, one of the two diagonals keeps the position and the other slides one
+	// along. E and A are the pair that keeps it, D and Q the pair that slides. W and
+	// S walk one line from end to end.
+	//
+	// They act only while the formation section is up; everywhere else on the
+	// character screen they are answered and dropped, which is what keeps them off
+	// the world map's camera behind it.
+	FormationGridKeys = {
+		[33] = "n",   // w  -> north, up the line
+		[29] = "s",   // s  -> south, down the line
+		[15] = "ne",  // e  -> toward the front line, same position
+		[14] = "se",  // d  -> toward the front line, one position south
+		[27] = "nw",  // q  -> toward the back, one position north
+		[11] = "sw"   // a  -> toward the back, same position
+	},
+	// Line 0 is the front, 1 the back, 2 the reserve — west-ward as the number grows,
+	// which is why every eastern step is line - 1. Position grows southward.
+	FormationSteps = {
+		n  = { line = 0,  pos = -1 },
+		s  = { line = 0,  pos = 1 },
+		ne = { line = -1, pos = 0 },
+		se = { line = -1, pos = 1 },
+		nw = { line = 1,  pos = -1 },
+		sw = { line = 1,  pos = 0 }
+	},
 	function isActive()
 	{
 		return this.m.Active;
@@ -11268,7 +11307,8 @@
 			|| (this.m.WorldMode && _code in this.SectionKeys)
 			|| (_code in this.NextKeys)
 			|| (_code in this.PrevKeys)
-			|| (_code in this.MoveKeys);
+			|| (_code in this.MoveKeys)
+			|| (_code in this.FormationGridKeys);
 	},
 	function isMove(_code)
 	{
@@ -11468,6 +11508,18 @@
 			this.cancelLevelUp(false);
 		}
 
+		// The formation field claims the six keys around the left hand while its
+		// section is up, A and D included — inside a field of 27 slots, walking it is
+		// what those two are for. Left, Right and Tab still change brother here, so
+		// no way of switching man is lost.
+		if (this.isFormationSection() && (_code in this.FormationGridKeys))
+		{
+			this.leaveDetails();
+			::UnseenBanner.TooltipNav.hide();
+			this.moveFormation(this.FormationGridKeys[_code]);
+			return;
+		}
+
 		if (this.m.FormationMoveMode)
 		{
 			if (_code == this.InspectKey || _code == this.CancelKey)
@@ -11554,6 +11606,14 @@
 			}
 			return;
 		}
+
+		// Q, W, E and S belong to the formation field and have no meaning on the rest
+		// of the screen, but they are still answered there: the point of claiming them
+		// is that the world map behind this screen must not pan while it is up. A and
+		// D are deliberately outside this guard — they keep switching brother
+		// everywhere except in the field itself.
+		if ((_code in this.FormationGridKeys) && !(_code in this.NextKeys)
+			&& !(_code in this.PrevKeys)) return;
 
 		// A/D, Left/Right and Tab always leave a nested detail list before changing
 		// brother, retaining the parent sheet category for quick comparison.
@@ -11653,6 +11713,7 @@
 	},
 	function resetFormationMove()
 	{
+		this.m.FormationLastLine = "";
 		this.m.FormationMoveMode = false;
 		this.m.FormationSourceID = null;
 		this.m.FormationSourceSlot = -1;
@@ -11676,6 +11737,59 @@
 	function formationPosition(_slot)
 	{
 		return (_slot % 9) + 1;
+	},
+	// Which of the 27 slots the cursor is on, or -1 on the summary row that opens
+	// the section. The rows are built in field order, so slot n is item n + 1.
+	function formationCursorSlot()
+	{
+		if (this.m.Items == null || this.m.Items.len() < 28) return -1;
+		local slot = this.m.ItemIndex - 1;
+		return slot >= 0 && slot <= 26 ? slot : -1;
+	},
+	// Walk the field. From the summary row any of the six keys steps into it at the
+	// front line, position one — the slot pressing Down would have reached anyway.
+	// A step off the edge of the field is refused whole rather than clamped to half
+	// of itself: a hex at the border has no neighbour that way, and re-reading the
+	// slot is how the end of a line and the outermost lines are heard.
+	function moveFormation(_dir)
+	{
+		if (this.m.Items == null || this.m.Items.len() < 28) return;
+		local slot = this.formationCursorSlot();
+		local line = 0;
+		local col = 0;
+		if (slot >= 0)
+		{
+			local step = this.FormationSteps[_dir];
+			line = slot / 9 + step.line;
+			col = slot % 9 + step.pos;
+			if (line < 0 || line > 2 || col < 0 || col > 8)
+			{
+				line = slot / 9;
+				col = slot % 9;
+			}
+		}
+
+		this.m.ItemIndex = line * 9 + col + 1;
+		local section = this.currentSection();
+		if (section != null) section.index = this.m.ItemIndex;
+		this.announceItem();
+	},
+	// The four pieces a line is actually chosen by, in the order the sheet lists
+	// them. They ride on the slot itself rather than behind V because deciding who
+	// stands in front is deciding who is armoured and who is holding a shield, and
+	// that decision is made while walking the field, not while reading a tooltip.
+	function formationGear(_bro)
+	{
+		if (_bro == null) return "|||";
+		local inv = _bro.getItems();
+		local names = [];
+		foreach( slot in [::Const.ItemSlot.Mainhand, ::Const.ItemSlot.Offhand,
+			::Const.ItemSlot.Head, ::Const.ItemSlot.Body] )
+		{
+			local item = inv != null ? inv.getItemAtSlot(slot) : null;
+			names.push(item != null ? item.getName() : "");
+		}
+		return names[0] + "|" + names[1] + "|" + names[2] + "|" + names[3];
 	},
 	function findInFormation(_formation, _id)
 	{
@@ -11896,6 +12010,8 @@
 		if (!this.m.WorldMode || this.m.Sections == null || this.m.Sections.len() == 0) return;
 		local old = this.currentSection();
 		if (_saveOld && old != null) old.index = this.m.ItemIndex;
+		// Arriving in the field always names the line of the slot it lands on.
+		this.m.FormationLastLine = "";
 
 		if (_index < 0) _index = 0;
 		if (_index >= this.m.Sections.len()) _index = this.m.Sections.len() - 1;
@@ -12820,13 +12936,22 @@
 		local text = it.texto;
 		local value = it.valor;
 		local detail = it.detalle;
-		if (this.m.FormationMoveMode && this.isFormationSection()
-			&& it.payload != null && it.payload.source == "formation")
+		if (this.isFormationSection() && it.payload != null
+			&& it.payload.source == "formation")
 		{
-			category = "world.character.formation.target";
-			value = it.payload.line;
-			detail = it.payload.position + "|" + this.m.FormationSourceName
-				+ "|" + (it.payload.slot == this.m.FormationSourceSlot ? "1" : "0");
+			// Name the line only when the cursor has just crossed into another one.
+			// Within a line the position is the only thing that changed, and this is a
+			// field the player walks by feel: repeating "Front line" on nine slots in
+			// a row is the noise, not the information.
+			detail = it.detalle + "|"
+				+ (it.payload.line != this.m.FormationLastLine ? "1" : "0");
+			this.m.FormationLastLine = it.payload.line;
+			if (this.m.FormationMoveMode)
+			{
+				category = "world.character.formation.target";
+				detail += "|" + (it.payload.slot == this.m.FormationSourceSlot ? "1" : "0")
+					+ "|" + this.m.FormationSourceName;
+			}
 		}
 		// Hints that belong to the identity row travel with it, and only while they
 		// are true: a pending level-up is where vanilla puts its star, next to the
@@ -12855,7 +12980,14 @@
 		local section = this.currentSection();
 		if (this.m.WorldMode && section != null)
 		{
-			context = section.id + "|" + (this.m.ItemIndex + 1) + "|" + this.m.Items.len()
+			// The formation is walked as a field, so it sends no entry counter: "entry
+			// 12 of 28" counts a summary row and two lines the cursor is not on, and
+			// the slot has just said its line and its position. The section name still
+			// travels here, for the Page Up/Down that arrives on it.
+			local counted = section.id != "formation";
+			context = section.id
+				+ "|" + (counted ? "" + (this.m.ItemIndex + 1) : "")
+				+ "|" + (counted ? "" + this.m.Items.len() : "")
 				+ "|" + (_includeSection ? "1" : "0");
 		}
 		// The talent star rides along only on the eight attribute rows; a formation
@@ -13219,7 +13351,9 @@
 			local isSelected = bro != null && selected != null && bro.getID() == selected.getID();
 			rows.push(this.row("formation:" + i, "world.character.formation.slot",
 				bro != null ? bro.getName() : "", line,
-				position + "|" + (isSelected ? "1" : "0"),
+				position + "|" + (isSelected ? "1" : "0")
+					+ "|" + (bro != null ? "" + bro.getLevel() : "")
+					+ "|" + this.formationGear(bro),
 				bro != null ? [this.rosterDetail(bro)] : [],
 				{
 					source = "formation",
@@ -14366,7 +14500,8 @@
 		["world.near"] = ["move", "deeper", "details", "back", "activate", "close"],
 		["world.regions"] = ["move", "sections", "details", "activate", "close"],
 		["world.status"] = ["move", "sections", "ambition", "contract", "close"],
-		["world.sheet"] = ["sections", "move", "details", "actions", "switch", "close"],
+		["world.sheet"] = ["sections", "move", "details", "actions", "switch",
+			"formation", "close"],
 		["world.town"] = ["move", "activate", "situations", "leave"],
 		["world.market"] = ["pages", "move", "actions", "details", "compare", "back"],
 		["world.recruit"] = ["move", "details", "actions", "back"],
