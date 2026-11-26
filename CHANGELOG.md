@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+### The map has a sound of its own
+
+Settlements, allied parties and hostile parties now ping. Each has its own
+recorded cue, and each is placed where the thing actually is: left or right of
+the company by how far east or west it lies, a little higher or lower by how far
+north or south, and quieter the further off it is. Several can sound at once, so
+a town to the west and a warband to the east arrive as two sounds in two places
+rather than as a list to be read.
+
+The pings keep going while the game is paused. Standing still and listening is
+how a map gets read by ear, and it was the one moment the company could afford
+to spend on it.
+
+`Ctrl+F1` has a new entry, **Map sonar**, with a switch and a cadence for each of
+the three: 250, 500, 1000, 2000 or 5000 milliseconds between pings. All three
+start on, one ping a second. The settings last for the session, as every other
+option does.
+
+What pings is what the company can see. A town has to have been discovered, and a
+party has to be in sight — the same rule the spoken surveys follow, so nothing is
+heard that could not be asked about.
+
 ## 1.3
 
 Version 1.3 is about the ground the company crosses. A march is now measured

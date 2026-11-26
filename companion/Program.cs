@@ -9,7 +9,11 @@ L10n.Init(L10n.DefaultLanguage);
 Console.WriteLine($"{ModName} companion — v{ModVersion}");
 Console.WriteLine("Loading Tolk...");
 
-CombatSonar.Init(Path.Combine(AppContext.BaseDirectory, "sonar.json"));
+string sonarConfig = Path.Combine(AppContext.BaseDirectory, "sonar.json");
+CombatSonar.Init(sonarConfig);
+// The map sonar reads the same file and streams through its own device, so the
+// two never contend for a playback slot.
+WorldSonar.Init(sonarConfig);
 Speech.Init();
 Speech.Speak(L10n.F("companion.loaded", ModVersion));
 
@@ -24,5 +28,6 @@ Console.WriteLine("Press Enter to exit.");
 Console.ReadLine();
 
 bridgeCts.Cancel();
+WorldSonar.Shutdown();
 CombatSonar.Shutdown();
 Speech.Shutdown();

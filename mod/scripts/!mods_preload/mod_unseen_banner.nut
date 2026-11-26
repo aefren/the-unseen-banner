@@ -2401,6 +2401,239 @@
 	}
 };
 
+// Ambient positional audio for the world map (roadmap 6.1, brought forward at the
+// user's request). Three categories — settlements, allied parties, hostile parties —
+// each a recorded cue repeated at a cadence the player picks in Ctrl+F1 and placed in
+// the stereo field by where the thing lies relative to the company.
+//
+// The division of labour is the one the tactical sonar already uses: Squirrel owns
+// WHAT is out there and whether the player asked for it, the companion owns every
+// audible decision. What crosses the bridge is a SCENE — all three categories, their
+// on/off, their interval and their offsets — and never a "play now" command. That is
+// what lets the companion keep a steady beat: the log tail is polled every 100 ms, so
+// a mod that sent one message per ping would jitter a 250 ms cadence by almost half
+// its own period.
+//
+// The scene is resent only when it changes, plus a heartbeat every second. Staleness
+// is therefore what silences the map: leave for a town, a battle or the main menu and
+// the companion stops hearing about the scene and fades out on its own, with no
+// goodbye message that a crash or a state change could swallow.
+::UnseenBanner.WorldSonar <- {
+	m = {
+		LastScanTime = 0.0,
+		LastSendTime = 0.0,
+		LastScene = ""
+	},
+	// Seconds of real time between scans. Slower than WorldDiscovery's 0.4 because
+	// nothing here is an alert: a party that moved one tile can wait half a second to
+	// be panned one notch further out.
+	ScanInterval = 0.5,
+	// Resend an unchanged scene this often, so the companion can tell "nothing has
+	// moved" from "the map is gone". Must stay well under the companion's own
+	// worldSceneTimeoutMilliseconds.
+	Heartbeat = 1.0,
+	// How far out the sonar reaches, in tiles. Sight is what gates the parties (the
+	// fog test below); this is what keeps a map full of known towns from becoming a
+	// wall of sound.
+	Range = 12,
+	// Nearest N of each category. A sonar is for orientation, not for an inventory:
+	// past a handful of simultaneous cues the ear stops separating directions.
+	MaxPerCategory = 4,
+	// The cadences offered in the options, in milliseconds. The companion clamps to
+	// the same ends, so adding one here cannot produce a cadence it refuses.
+	Intervals = [250, 500, 1000, 2000, 5000],
+	Order = ["settlement", "allied", "hostile"],
+	// Defaults: all three on, one ping a second. The feature exists to be heard, and
+	// one keystroke in Ctrl+F1 silences any category that gets in the way. These live
+	// here rather than in the companion because the player changes them from inside
+	// the game; they do not survive a restart yet (roadmap 6.0, config file).
+	Settings = {
+		settlement = { enabled = true, interval = 1000 },
+		allied = { enabled = true, interval = 1000 },
+		hostile = { enabled = true, interval = 1000 }
+	},
+	// Leaving the map entirely: say so rather than letting the companion time out,
+	// which would keep the map pinging for a couple of seconds over the main menu.
+	function reset()
+	{
+		this.m.LastScanTime = 0.0;
+		this.m.LastSendTime = 0.0;
+		this.m.LastScene = "";
+		this.silence();
+	},
+	function isEnabled(_id)
+	{
+		return this.Settings[_id].enabled;
+	},
+	function intervalOf(_id)
+	{
+		return this.Settings[_id].interval;
+	},
+	// Left/Right on an on/off row. Both directions toggle: with two values there is no
+	// "further left" to reach, and a row that answered only one arrow would be a dead
+	// key half the time.
+	function toggle(_id)
+	{
+		this.Settings[_id].enabled = !this.Settings[_id].enabled;
+		return this.Settings[_id].enabled;
+	},
+	// Left/Right on a cadence row. Stops at the ends rather than wrapping, which is
+	// what makes "am I at the fastest?" answerable without sight; Enter wraps, exactly
+	// as it does on the battlefield-feedback row.
+	function stepInterval(_id, _step, _wrap = false)
+	{
+		local current = this.Intervals.find(this.Settings[_id].interval);
+		if (current == null) current = 0;
+		local next = current + _step;
+		if (_wrap) next = (next + this.Intervals.len()) % this.Intervals.len();
+		else if (next < 0) next = 0;
+		else if (next >= this.Intervals.len()) next = this.Intervals.len() - 1;
+
+		this.Settings[_id].interval = this.Intervals[next];
+		return this.Settings[_id].interval;
+	},
+	// An allied party is one the game itself calls allied — the escort of a contract,
+	// a friendly noble house's patrol. Neutral traffic (caravans, peasants) is
+	// deliberately neither: it is the one group whose position changes no decision,
+	// and giving it a voice would spend the ear's attention on it.
+	function kindOf(_e, _player)
+	{
+		if (_e == null || !_e.isParty() || _e.getID() == _player.getID()) return null;
+		if (_e.isHiddenToPlayer() || _e.getVisibilityMult() <= 0.0) return null;
+		if (_e.getTile() == null) return null;
+		if (_e.isAlliedWithPlayer()) return "allied";
+		return _e.isAttackable() ? "hostile" : null;
+	},
+	// Offsets in whole tiles, positive east and north. SquareCoords rather than Pos:
+	// the companion turns these into pan and pitch, and a party drifting inside its
+	// own tile would wobble the stereo image without ever meaning anything new.
+	function offset(_playerTile, _tile)
+	{
+		return {
+			dx = _tile.SquareCoords.X - _playerTile.SquareCoords.X,
+			dy = _tile.SquareCoords.Y - _playerTile.SquareCoords.Y,
+			d = _playerTile.getDistanceTo(_tile)
+		};
+	},
+	// Everything in range, per category, nearest first and capped. Only the categories
+	// the player has switched on are walked: a scan nobody will hear is one the map
+	// does not have to pay for.
+	function collect(_player, _playerTile)
+	{
+		local found = { settlement = [], allied = [], hostile = [] };
+
+		if (this.Settings.settlement.enabled)
+		{
+			foreach( s in ::World.EntityManager.getSettlements() )
+			{
+				// The B list's test, not WorldDiscovery's. Discovery also asks for
+				// !isHiddenToPlayer, which is about being in sight RIGHT NOW: that is
+				// the right question for announcing a new sighting and the wrong one
+				// here, where a town once found stays drawn on a sighted player's
+				// screen whether or not the company can currently see it.
+				if (s == null || !s.isAlive() || s.getTile() == null) continue;
+				if (!s.isDiscovered()) continue;
+				local at = this.offset(_playerTile, s.getTile());
+				if (at.d > this.Range) continue;
+				found.settlement.push(at);
+			}
+		}
+
+		if (this.Settings.allied.enabled || this.Settings.hostile.enabled)
+		{
+			foreach( e in ::World.getAllEntitiesAtPos(_player.getPos(),
+				::UnseenBanner.WorldSurvey.ScanRadius) )
+			{
+				local kind = this.kindOf(e, _player);
+				if (kind == null || !this.Settings[kind].enabled) continue;
+				local at = this.offset(_playerTile, e.getTile());
+				if (at.d > this.Range) continue;
+				found[kind].push(at);
+			}
+		}
+
+		foreach( id in this.Order )
+		{
+			::UnseenBanner.WorldSurvey.sortByDistance(found[id]);
+			while (found[id].len() > this.MaxPerCategory) found[id].pop();
+		}
+		return found;
+	},
+	function pack(_found)
+	{
+		local scene = "";
+		foreach( index, id in this.Order )
+		{
+			if (index > 0) scene += ";";
+			scene += id + ":" + (this.Settings[id].enabled ? "1" : "0")
+				+ ":" + this.Settings[id].interval + ":";
+			foreach( i, at in _found[id] )
+			{
+				if (i > 0) scene += ",";
+				scene += "" + at.dx + "/" + at.dy;
+			}
+		}
+		return scene;
+	},
+	// Nothing enabled, or a surface where the map is not what the player is reading.
+	// Sent once and then remembered, so a town visit does not post a message a second.
+	function silence()
+	{
+		if (this.m.LastScene == "off") return;
+		this.m.LastScene = "off";
+		this.m.LastSendTime = 0.0;
+		::UnseenBanner.sendMessage("sonar", "off", "world.sonar");
+	},
+	// True while the map itself is the surface the player is on. The modal screens are
+	// excluded because their own readouts own the ear there, and the options window
+	// because it is where the cues are auditioned — a sonar running underneath would
+	// be auditioning them against itself.
+	function isMapFree(_state)
+	{
+		if (::UnseenBanner.Options.isActive()) return false;
+		if (::UnseenBanner.EventNav.isActive()) return false;
+		if (::UnseenBanner.MenuNav.isActive()) return false;
+		if (::UnseenBanner.WorldCombatDialogNav.isActive()) return false;
+		if (::UnseenBanner.DialogNav.isActive()) return false;
+		if (_state.isInCharacterScreen()) return false;
+		if (_state.m.WorldTownScreen != null && _state.m.WorldTownScreen.isVisible())
+			return false;
+		if (_state.m.CampfireScreen != null && _state.m.CampfireScreen.isVisible())
+			return false;
+		return true;
+	},
+	// _now is the caller's this.Time.getRealTimeF(), for the same reason WorldDiscovery
+	// takes it: Time is only reachable through a hooked instance's own delegate.
+	//
+	// Unlike WorldDiscovery this deliberately does NOT stop while the game is paused.
+	// Paused is exactly when a blind player stops to listen, and it is the only moment
+	// the map holds still long enough to be read by ear.
+	function tick(_now, _state)
+	{
+		if (_now - this.m.LastScanTime < this.ScanInterval) return;
+		this.m.LastScanTime = _now;
+
+		if (!this.isMapFree(_state)) { this.silence(); return; }
+
+		local anyEnabled = false;
+		foreach( id in this.Order ) if (this.Settings[id].enabled) anyEnabled = true;
+		if (!anyEnabled) { this.silence(); return; }
+
+		local player = ::World.State.getPlayer();
+		if (player == null) { this.silence(); return; }
+		local playerTile = player.getTile();
+		if (playerTile == null) { this.silence(); return; }
+
+		local scene = this.pack(this.collect(player, playerTile));
+		if (scene == this.m.LastScene && _now - this.m.LastSendTime < this.Heartbeat)
+			return;
+
+		this.m.LastScene = scene;
+		this.m.LastSendTime = _now;
+		::UnseenBanner.sendMessage("sonar", scene, "world.sonar");
+	}
+};
+
 // A battle between two AI parties out on the map (user request, ago 2026). When two
 // hostile parties meet away from the company they fight an abstract battle, with no
 // tactical map: combat_manager freezes both where they stand, ticks their troops' strength
@@ -14807,6 +15040,7 @@
 		Screen = "options",
 		RowIndex = 0,
 		CueIndex = 0,
+		MapIndex = 0,
 		// Engine code of the key that closed a screen on its press, so its own
 		// release is swallowed instead of leaking into vanilla (Escape's release
 		// opens the pause menu — the trap the inspect list and the key help both hit).
@@ -14843,8 +15077,24 @@
 		[48] = -1,
 		[50] = 1
 	},
-	Rows = ["mode", "tutorial"],
+	Rows = ["mode", "worldsonar", "tutorial"],
 	Modes = ["both", "sonar", "speech"],
+	// The map sonar's own screen (roadmap 6.1). A sub-list rather than six more rows
+	// on the front screen: the front screen is what a player opens to change one
+	// thing, and burying its two entries under six would cost that every time.
+	//
+	// Each category gets two rows, on/off and cadence, in that order — the answer to
+	// "do I want this at all" before the answer to "how often". They are independent
+	// of the battlefield-feedback row above: that one chooses between sounds and
+	// speech in combat and says nothing about the map.
+	MapRows = [
+		{ id = "sonar.settlement", category = "settlement", rate = false },
+		{ id = "sonar.settlement.rate", category = "settlement", rate = true },
+		{ id = "sonar.allied", category = "allied", rate = false },
+		{ id = "sonar.allied.rate", category = "allied", rate = true },
+		{ id = "sonar.hostile", category = "hostile", rate = false },
+		{ id = "sonar.hostile.rate", category = "hostile", rate = true }
+	],
 	// Every sound the sonar can currently produce, each one playable on its own.
 	// The parameters are the very ones the tile cursor sends, so what the tutorial
 	// teaches is what the battlefield plays — a separate "demo" table would drift
@@ -14918,6 +15168,7 @@
 		this.m.Screen = "options";
 		this.m.RowIndex = 0;
 		this.m.CueIndex = 0;
+		this.m.MapIndex = 0;
 	},
 	function open()
 	{
@@ -14941,11 +15192,15 @@
 	},
 	function rowCount()
 	{
-		return this.m.Screen == "tutorial" ? this.Cues.len() : this.Rows.len();
+		if (this.m.Screen == "tutorial") return this.Cues.len();
+		if (this.m.Screen == "map") return this.MapRows.len();
+		return this.Rows.len();
 	},
 	function index()
 	{
-		return this.m.Screen == "tutorial" ? this.m.CueIndex : this.m.RowIndex;
+		if (this.m.Screen == "tutorial") return this.m.CueIndex;
+		if (this.m.Screen == "map") return this.m.MapIndex;
+		return this.m.RowIndex;
 	},
 	function setIndex(_value)
 	{
@@ -14953,7 +15208,16 @@
 		if (_value < 0) _value = 0;
 		if (_value > last) _value = last;
 		if (this.m.Screen == "tutorial") this.m.CueIndex = _value;
+		else if (this.m.Screen == "map") this.m.MapIndex = _value;
 		else this.m.RowIndex = _value;
+	},
+	// What a map-sonar row currently says: "on"/"off" for a switch, the cadence in
+	// milliseconds for a rate. The number crosses the bridge as a number so the
+	// companion can word it ("every 250 milliseconds") in whatever language it speaks.
+	function mapValue(_row)
+	{
+		if (_row.rate) return "" + ::UnseenBanner.WorldSonar.intervalOf(_row.category);
+		return ::UnseenBanner.WorldSonar.isEnabled(_row.category) ? "on" : "off";
 	},
 	function move(_code)
 	{
@@ -14969,6 +15233,15 @@
 	// ends, which is what makes "am I at the last one?" answerable without sight.
 	function adjust(_step, _wrap = false)
 	{
+		if (this.m.Screen == "map")
+		{
+			local row = this.MapRows[this.m.MapIndex];
+			if (row.rate) ::UnseenBanner.WorldSonar.stepInterval(
+				row.category, _step, _wrap);
+			else ::UnseenBanner.WorldSonar.toggle(row.category);
+			this.announceValue();
+			return;
+		}
 		if (this.m.Screen != "options") return;
 		if (this.Rows[this.m.RowIndex] != "mode") return;
 
@@ -14990,6 +15263,18 @@
 		if (this.m.Screen == "tutorial")
 		{
 			this.play();
+			return;
+		}
+		if (this.m.Screen == "map")
+		{
+			this.adjust(1, true);
+			return;
+		}
+		if (this.Rows[this.m.RowIndex] == "worldsonar")
+		{
+			this.m.Screen = "map";
+			this.m.MapIndex = 0;
+			this.announce(true);
 			return;
 		}
 		if (this.Rows[this.m.RowIndex] == "tutorial")
@@ -15017,7 +15302,7 @@
 	// options, one to the game — which is the nesting the player was told about.
 	function back()
 	{
-		if (this.m.Screen == "tutorial")
+		if (this.m.Screen == "tutorial" || this.m.Screen == "map")
 		{
 			this.m.Screen = "options";
 			this.announce(true);
@@ -15054,12 +15339,27 @@
 	},
 	function announceValue()
 	{
+		if (this.m.Screen == "map")
+		{
+			local row = this.MapRows[this.m.MapIndex];
+			::UnseenBanner.sendMessage("interrupt", "", "options.map.value",
+				row.id, this.mapValue(row));
+			return;
+		}
 		::UnseenBanner.sendMessage("interrupt", "", "options.value", this.m.Mode);
 	},
 	function announce(_opened = false)
 	{
 		local total = this.rowCount();
 		local position = this.index() + 1;
+		if (this.m.Screen == "map")
+		{
+			local row = this.MapRows[this.m.MapIndex];
+			::UnseenBanner.sendMessage("interrupt", "", "options.map", row.id,
+				"" + position + "|" + total + "|" + (_opened ? "1" : "0")
+					+ "|" + this.mapValue(row));
+			return;
+		}
 		if (this.m.Screen == "tutorial")
 		{
 			::UnseenBanner.sendMessage("interrupt", "", "options.cue",
@@ -15929,6 +16229,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		::UnseenBanner.WorldRegions.resetWorld();
 		::UnseenBanner.WorldRoute.reset();
 		::UnseenBanner.WorldDiscovery.reset();
+		::UnseenBanner.WorldSonar.reset();
 		::UnseenBanner.WorldBattle.reset();
 		::UnseenBanner.WorldCamp.reset();
 		::UnseenBanner.WorldTracks.reset();
@@ -15958,6 +16259,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		::UnseenBanner.WorldRegions.resetWorld();
 		::UnseenBanner.WorldRoute.reset();
 		::UnseenBanner.WorldDiscovery.reset();
+		::UnseenBanner.WorldSonar.reset();
 		::UnseenBanner.WorldBattle.reset();
 		::UnseenBanner.WorldCamp.reset();
 		::UnseenBanner.WorldTracks.reset();
@@ -15987,6 +16289,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		::UnseenBanner.WorldRegions.resetWorld();
 		::UnseenBanner.WorldRoute.reset();
 		::UnseenBanner.WorldDiscovery.reset();
+		::UnseenBanner.WorldSonar.reset();
 		::UnseenBanner.WorldBattle.reset();
 		::UnseenBanner.WorldCamp.reset();
 		::UnseenBanner.WorldTracks.reset();
@@ -16054,6 +16357,10 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		__original();
 		::UnseenBanner.WorldMove.tick();
 		::UnseenBanner.WorldDiscovery.tick(this.Time.getRealTimeF());
+		// The map sonar runs on the same frame hook and throttles itself the same
+		// way, but without the pause gate above it: a company standing still is
+		// precisely when its surroundings are listened to.
+		::UnseenBanner.WorldSonar.tick(this.Time.getRealTimeF(), this);
 	}
 
 	// Both T and the clickable topbar button reach this funnel; native movement

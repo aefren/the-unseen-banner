@@ -139,6 +139,8 @@ namespace TheUnseenBanner.Companion
                 {
                     if (categoria == "combat.sonar")
                         CombatSonar.Play(texto, valor, detalle);
+                    else if (categoria == "world.sonar")
+                        WorldSonar.Apply(texto);
                     return;
                 }
 
@@ -345,6 +347,11 @@ namespace TheUnseenBanner.Companion
                     // Adjusting a setting speaks the value alone: the label was
                     // already said when the row took focus.
                     "options.value" => L10n.T("options.mode." + valor),
+                    "options.map" => ComposeOptionsMapRow(valor, detalle),
+                    // Changing a map-sonar setting speaks the new value alone, for the
+                    // same reason the battlefield row does: the label was said when the
+                    // row took focus, and repeating it makes cycling slow to hear.
+                    "options.map.value" => ComposeMapValue(valor, detalle),
                     _ => categoria.Length > 0
                         ? L10n.F(categoria, texto, valor, detalle)
                         : texto,
@@ -1294,6 +1301,30 @@ namespace TheUnseenBanner.Companion
                 : L10n.T("options.row." + row);
             string result = body + " " + L10n.F("options.position", index, total);
             return opened ? L10n.F("options.screen", total, result) : result;
+        }
+
+        /// <summary>One row of the map sonar's screen: a category's switch or its
+        /// cadence. detail is "index|total|opened|value", where value is "on"/"off" for
+        /// a switch and a plain millisecond count for a cadence — a number rather than
+        /// a phrase, so the wording around it stays translatable here.</summary>
+        private static string ComposeOptionsMapRow(string row, string detail)
+        {
+            string[] p = detail.Split('|');
+            string index = p.Length > 0 ? p[0] : "1";
+            string total = p.Length > 1 ? p[1] : "1";
+            bool opened = p.Length > 2 && p[2] == "1";
+            string value = p.Length > 3 ? p[3] : "";
+
+            string body = L10n.F("options.map.row." + row, ComposeMapValue(row, value));
+            string result = body + " " + L10n.F("options.position", index, total);
+            return opened ? L10n.F("options.map.screen", total, result) : result;
+        }
+
+        private static string ComposeMapValue(string row, string value)
+        {
+            return row.EndsWith(".rate", StringComparison.Ordinal)
+                ? L10n.F("options.map.every", value)
+                : L10n.T("options.map.state." + value);
         }
 
         /// <summary>One row of the sound tutorial: the name of a cue the sonar can
