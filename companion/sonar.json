@@ -61,10 +61,12 @@
 
   "worldEnabled": true,
   "worldSettlementSample": "settlement.wav",
+  "worldLocationSample": "locations.wav",
   "worldAlliedSample": "allied.wav",
   "worldHostileSample": "hostile.wav",
   "worldVolume": 0.55,
   "worldSettlementGain": 0.90,
+  "worldLocationGain": 0.90,
   "worldAlliedGain": 1.00,
   "worldHostileGain": 1.00,
   "worldPanPerTile": 0.12,

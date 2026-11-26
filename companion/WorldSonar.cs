@@ -35,7 +35,8 @@ namespace TheUnseenBanner.Companion
         private const short FormatPcm = 1;
 
         private static readonly object Sync = new();
-        private static readonly string[] CategoryNames = { "settlement", "allied", "hostile" };
+        private static readonly string[] CategoryNames =
+            { "settlement", "location", "allied", "hostile" };
 
         private static WorldSonarSettings _settings = new();
         private static readonly Dictionary<string, double[]> Samples = new();
@@ -58,13 +59,14 @@ namespace TheUnseenBanner.Companion
             internal Element[] Elements = Array.Empty<Element>();
             internal long NextDueSample;
 
-            /// <summary>Which third of its own period this category beats on. The three
+            /// <summary>Which slice of its own period this category beats on. They all
             /// default to the same cadence, so without this they would land on the same
             /// sample every beat for the whole session and fuse into one wide ping
-            /// instead of three sounds a player can tell apart.</summary>
-            internal int PhaseThird;
+            /// instead of sounds a player can tell apart.</summary>
+            internal int PhaseIndex;
 
-            internal long PhaseOffset => IntervalSamples * PhaseThird / 3;
+            internal long PhaseOffset =>
+                IntervalSamples * PhaseIndex / Math.Max(1, CategoryNames.Length);
         }
 
         private readonly record struct Element(int Dx, int Dy, double Distance);
@@ -94,12 +96,13 @@ namespace TheUnseenBanner.Companion
 
                 Samples.Clear();
                 Load(folder, "settlement", _settings.SettlementSample);
+                Load(folder, "location", _settings.LocationSample);
                 Load(folder, "allied", _settings.AlliedSample);
                 Load(folder, "hostile", _settings.HostileSample);
 
                 Categories.Clear();
                 for (int i = 0; i < CategoryNames.Length; i++)
-                    Categories[CategoryNames[i]] = new Category { PhaseThird = i };
+                    Categories[CategoryNames[i]] = new Category { PhaseIndex = i };
 
                 _ready = OperatingSystem.IsWindows() && _settings.Enabled
                     && Samples.Count > 0;
@@ -494,6 +497,7 @@ namespace TheUnseenBanner.Companion
             return category switch
             {
                 "settlement" => _settings.SettlementGain,
+                "location" => _settings.LocationGain,
                 "allied" => _settings.AlliedGain,
                 _ => _settings.HostileGain
             };
@@ -602,11 +606,13 @@ namespace TheUnseenBanner.Companion
             public string SoundsFolder { get; set; } = "sounds";
 
             public string WorldSettlementSample { get; set; } = "settlement.wav";
+            public string WorldLocationSample { get; set; } = "locations.wav";
             public string WorldAlliedSample { get; set; } = "allied.wav";
             public string WorldHostileSample { get; set; } = "hostile.wav";
 
             public double WorldVolume { get; set; } = 0.55;
             public double WorldSettlementGain { get; set; } = 0.9;
+            public double WorldLocationGain { get; set; } = 0.9;
             public double WorldAlliedGain { get; set; } = 1.0;
             public double WorldHostileGain { get; set; } = 1.0;
 
@@ -648,10 +654,12 @@ namespace TheUnseenBanner.Companion
 
             internal bool Enabled => WorldEnabled;
             internal string SettlementSample => WorldSettlementSample;
+            internal string LocationSample => WorldLocationSample;
             internal string AlliedSample => WorldAlliedSample;
             internal string HostileSample => WorldHostileSample;
             internal double Volume => WorldVolume;
             internal double SettlementGain => WorldSettlementGain;
+            internal double LocationGain => WorldLocationGain;
             internal double AlliedGain => WorldAlliedGain;
             internal double HostileGain => WorldHostileGain;
             internal double PanPerTile => WorldPanPerTile;
@@ -702,6 +710,7 @@ namespace TheUnseenBanner.Companion
             {
                 WorldVolume = Math.Clamp(WorldVolume, 0.0, 1.0);
                 WorldSettlementGain = Math.Clamp(WorldSettlementGain, 0.0, 2.0);
+                WorldLocationGain = Math.Clamp(WorldLocationGain, 0.0, 2.0);
                 WorldAlliedGain = Math.Clamp(WorldAlliedGain, 0.0, 2.0);
                 WorldHostileGain = Math.Clamp(WorldHostileGain, 0.0, 2.0);
                 WorldPanPerTile = Math.Clamp(WorldPanPerTile, 0.0, 1.0);

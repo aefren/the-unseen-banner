@@ -1521,6 +1521,8 @@ namespace TheUnseenBanner.Companion
             ["options.map.screen"] = "Map sonar, {0} settings. {1} Up and Down to review, Left and Right to change, Escape to go back.",
             ["options.map.row.sonar.settlement"] = "Settlements: {0}.",
             ["options.map.row.sonar.settlement.rate"] = "Settlements, one ping {0}.",
+            ["options.map.row.sonar.location"] = "Camps and ruins: {0}.",
+            ["options.map.row.sonar.location.rate"] = "Camps and ruins, one ping {0}.",
             ["options.map.row.sonar.allied"] = "Allied parties: {0}.",
             ["options.map.row.sonar.allied.rate"] = "Allied parties, one ping {0}.",
             ["options.map.row.sonar.hostile"] = "Hostile parties: {0}.",

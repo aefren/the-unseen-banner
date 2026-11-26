@@ -2442,13 +2442,14 @@
 	// The cadences offered in the options, in milliseconds. The companion clamps to
 	// the same ends, so adding one here cannot produce a cadence it refuses.
 	Intervals = [250, 500, 1000, 2000, 5000],
-	Order = ["settlement", "allied", "hostile"],
+	Order = ["settlement", "location", "allied", "hostile"],
 	// Defaults: all three on, one ping a second. The feature exists to be heard, and
 	// one keystroke in Ctrl+F1 silences any category that gets in the way. These live
 	// here rather than in the companion because the player changes them from inside
 	// the game; they do not survive a restart yet (roadmap 6.0, config file).
 	Settings = {
 		settlement = { enabled = true, interval = 1000 },
+		location = { enabled = true, interval = 1000 },
 		allied = { enabled = true, interval = 1000 },
 		hostile = { enabled = true, interval = 1000 }
 	},
@@ -2520,7 +2521,7 @@
 	// does not have to pay for.
 	function collect(_player, _playerTile)
 	{
-		local found = { settlement = [], allied = [], hostile = [] };
+		local found = { settlement = [], location = [], allied = [], hostile = [] };
 
 		if (this.Settings.settlement.enabled)
 		{
@@ -2536,6 +2537,25 @@
 				local at = this.offset(_playerTile, s.getTile());
 				if (at.d > this.Range) continue;
 				found.settlement.push(at);
+			}
+		}
+
+		if (this.Settings.location.enabled)
+		{
+			foreach( l in ::World.EntityManager.getLocations() )
+			{
+				// B's locations category exactly: discovered camps, ruins and
+				// legendary sites. Its landmark category — the farms, mines and
+				// workshops hanging off every town — is deliberately left out: there
+				// were 69 of them on day three of a campaign, and a ping each would
+				// bury the one orc camp among the scenery.
+				if (l == null || !l.isAlive() || !l.isActive()) continue;
+				if (l.getTile() == null) continue;
+				if (::UnseenBanner.isLandmark(l)) continue;
+				if (!l.isDiscovered()) continue;
+				local at = this.offset(_playerTile, l.getTile());
+				if (at.d > this.Range) continue;
+				found.location.push(at);
 			}
 		}
 
@@ -15090,6 +15110,8 @@
 	MapRows = [
 		{ id = "sonar.settlement", category = "settlement", rate = false },
 		{ id = "sonar.settlement.rate", category = "settlement", rate = true },
+		{ id = "sonar.location", category = "location", rate = false },
+		{ id = "sonar.location.rate", category = "location", rate = true },
 		{ id = "sonar.allied", category = "allied", rate = false },
 		{ id = "sonar.allied.rate", category = "allied", rate = true },
 		{ id = "sonar.hostile", category = "hostile", rate = false },

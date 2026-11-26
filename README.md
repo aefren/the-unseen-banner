@@ -309,18 +309,21 @@ well — who fell upon whom, and how far off it is — since nothing else would 
 you the road ahead has just been cleared, or that the caravan you were escorting
 is under attack. A party allied with the company is named as the ally it is.
 
-**The map pings what is around the company.** Settlements, allied parties and
-hostile parties each have a recorded cue, repeated while the company is on the
-map and placed where the thing is: panned left or right by how far east or west
+**The map pings what is around the company.** Settlements, camps and ruins,
+allied parties and hostile parties each have a recorded cue, repeated while the
+company is on the map and placed where the thing is: panned left or right by how far east or west
 it lies, pitched slightly up or down by how far north or south, and quieter the
 further off it is. Several sound at once, which is what makes a town to the west
 and a warband to the east two places rather than two rows of a list.
 
 It keeps pinging while the game is paused, because standing still is when a map
-is listened to. `Ctrl+F1` carries a switch and a cadence for each of the three —
-250, 500, 1000, 2000 or 5000 milliseconds — and all three start on, one ping a
-second. Only what the company can see pings: a discovered town, a party in
-sight, the same fog of war the spoken surveys respect.
+is listened to. `Ctrl+F1` carries a switch and a cadence for each of the four —
+250, 500, 1000, 2000 or 5000 milliseconds — and all four start on, one ping a
+second. Only what the company can see pings: a discovered town or camp, a party
+in sight, the same fog of war the spoken surveys respect. The camps and ruins are
+`B`'s locations category; its landmarks — the farms and mines attached to towns —
+stay out, because there are dozens of them and the real camps would be lost among
+them.
 
 **Map explorer (M)** is a cursor that walks the map without moving the company,
 so you can survey what is around before committing to a march:
