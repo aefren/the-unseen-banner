@@ -27,6 +27,31 @@ are the ones `B` lists as locations; the farms and mines hanging off every town
 are not among them, since there are dozens of those and a ping each would bury
 the one orc camp in scenery.
 
+### The camera goes where you are looking
+
+While the map explorer is on, the camera follows the cursor. Walk it north and
+the view walks north with it, so anyone watching sees the hex you are reading
+instead of a company standing still while the keyboard clicks. The sonar comes
+with it: what you hear is measured from the cursor rather than from the
+company, so the pings describe the place you are looking at.
+
+That leaves one thing the pings could no longer tell you — where you left the
+company. It now has a ping of its own, with a cue of its own, heard only while
+the cursor is away from it, and it stays audible however far you wander.
+
+### The map says what it is pinging
+
+A sonar can tell you that something is out there and roughly which way. `L`
+names it. It walks whatever is sounding right now, nearest first, and
+`Shift+L` walks back towards you. Each one is placed by a short cue in its own
+direction as it is named, `V` reads its details the way `B` does — the
+description, the buildings, how it stands with your company — and `Enter`
+sends the company there, exactly as travelling from `B` does.
+
+The list is built from what you can hear, measured from wherever you are
+listening, so it never names something the sonar is not sounding and never
+leaves out something it is.
+
 ## 1.3
 
 Version 1.3 is about the ground the company crosses. A march is now measured

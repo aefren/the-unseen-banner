@@ -880,6 +880,18 @@ namespace TheUnseenBanner.Companion
             ["world.survey.item.settlement.relation"] = "{0}, {1}",
             ["world.survey.item.location"] = "Location, {0}",
             ["world.survey.item.landmark"] = "Landmark, {0}",
+
+            // The radar rows name their kind on every row, unlike the B survey, whose
+            // screen announces one category at a time: this list deliberately mixes all
+            // of them in one sweep ordered by distance, so the kind is half the answer.
+            ["world.radar.item.settlement"] = "Settlement, {0}",
+            ["world.radar.item.location"] = "Location, {0}",
+            ["world.radar.item.allied"] = "Allied party, {0}",
+            ["world.radar.item.hostile"] = "Enemy party, {0}",
+            ["world.radar.item.company"] = "Your own company",
+            ["world.radar.ordinal"] = "{0} of {1}.",
+            ["world.radar.empty"] = "The sonar has nothing in range.",
+            ["world.radar.company"] = "That is your own company. Press X to bring the cursor back to it.",
             ["world.survey.here"] = "At your position",
             ["world.survey.action.enemy"] = "Press Enter to engage or pursue.",
             ["world.survey.action.place"] = "Press Enter to approach or enter.",
@@ -1527,6 +1539,8 @@ namespace TheUnseenBanner.Companion
             ["options.map.row.sonar.allied.rate"] = "Allied parties, one ping {0}.",
             ["options.map.row.sonar.hostile"] = "Hostile parties: {0}.",
             ["options.map.row.sonar.hostile.rate"] = "Hostile parties, one ping {0}.",
+            ["options.map.row.sonar.company"] = "Your own company, while the map explorer is away from it: {0}.",
+            ["options.map.row.sonar.company.rate"] = "Your own company, one ping {0}.",
             ["options.map.state.on"] = "on",
             ["options.map.state.off"] = "off",
             ["options.map.every"] = "every {0} milliseconds",
@@ -1627,6 +1641,7 @@ namespace TheUnseenBanner.Companion
             ["help.world.regions"] = "Shift plus Z lists the regions you have explored, what you know in each, and how much of each is still unmapped.",
             ["help.world.places"] = "B lists the settlements and locations you know of.",
             ["help.world.parties"] = "Shift plus B lists the parties in sight.",
+            ["help.world.radar"] = "L names what the map sonar is hearing, nearest first; Shift plus L walks back towards you. V reads the details of the one you are on, and Enter travels to it.",
             ["help.world.tracks"] = "Shift plus F names who has crossed the ground in sight, and from which directions.",
             ["help.world.roads"] = "Shift plus R counts the visible road segments in each direction.",
             ["help.world.status"] = "F2 opens company status and wounded brothers, including repair and healing times.",
@@ -1642,6 +1657,7 @@ namespace TheUnseenBanner.Companion
             ["help.world.explorer.recenter"] = "X recentres the cursor on the company and reads its hex.",
             ["help.world.explorer.bearing"] = "Shift plus X reads the cursor's distance and direction from the company.",
             ["help.world.explorer.region"] = "Z reads the cursor's position within its named region.",
+            ["help.world.explorer.radar"] = "L names what the sonar is hearing from the cursor, nearest first; Shift plus L walks back. V reads the details of the one you are on, and Enter travels there.",
             ["help.world.explorer.list"] = "V reads the cursor's hex as a list, one row at a time.",
             ["help.world.explorer.travel"] = "G sends the company to the cursor hex, and says what the trip will cost.",
             ["help.world.explorer.preview"] = "Shift plus G measures the trip to the cursor without ordering it: length, road, rivers, time, and any known hostile near the way.",

@@ -141,6 +141,11 @@ namespace TheUnseenBanner.Companion
                         CombatSonar.Play(texto, valor, detalle);
                     else if (categoria == "world.sonar")
                         WorldSonar.Apply(texto);
+                    // One-shot placement of the radar row L has just focused. Same
+                    // channel because it is pure sound with no spoken form, and a
+                    // separate category because it carries a position and no scene.
+                    else if (categoria == "world.cue")
+                        WorldSonar.PlayCue(texto);
                     return;
                 }
 
@@ -309,6 +314,7 @@ namespace TheUnseenBanner.Companion
                     "world.survey.places.screen" => ComposeSurveyPlacesScreen(valor, detalle),
                     "world.survey.parties.screen" => ComposeSurveyPartiesScreen(detalle),
                     "world.survey.item" => ComposeSurveyItem(texto, valor, detalle),
+                    "world.radar.item" => ComposeRadarItem(texto, valor, detalle),
                     "world.near.screen" => ComposeNearScreen(texto, detalle),
                     "world.near.item" => ComposeNearItem(texto, valor, detalle),
                     "world.regions.screen" => ComposeRegionsScreen(valor, detalle),
@@ -2564,6 +2570,38 @@ namespace TheUnseenBanner.Companion
         /// pack with how the place stands with the company. Landmarks get their own
         /// approach-only action hint because travelling to one does not attempt to enter
         /// it.</summary>
+        /// <summary>One row of the radar sweep: what it is, where it lies measured from
+        /// wherever the sonar is listening, and how far into the sweep it sits. The kind
+        /// is spoken on every row because this list mixes all four categories in one
+        /// pass, which is exactly what the B survey, split one category per screen,
+        /// does not do. The ordinal goes last: it is orientation inside the list, and the
+        /// player is reaching for the name and the bearing.</summary>
+        private static string ComposeRadarItem(string name, string kind, string detail)
+        {
+            string[] p = detail.Split('|');
+            string position = ComposePosition(
+                p.Length > 0 ? p[0] : "0",
+                p.Length > 1 ? p[1] : "-1");
+            string ordinal = p.Length > 3
+                ? L10n.F("world.radar.ordinal", p[2], p[3])
+                : string.Empty;
+
+            string head = kind switch
+            {
+                "settlement" => L10n.F("world.radar.item.settlement", name),
+                "location" => L10n.F("world.radar.item.location", name),
+                "allied" => L10n.F("world.radar.item.allied", name),
+                "hostile" => L10n.F("world.radar.item.hostile", name),
+                "company" => L10n.T("world.radar.item.company"),
+                _ => name,
+            };
+
+            var parts = new List<string> { head + "." };
+            if (position.Length > 0) parts.Add(position + ".");
+            if (ordinal.Length > 0) parts.Add(ordinal);
+            return string.Join(" ", parts);
+        }
+
         private static string ComposeSurveyItem(string name, string kind, string detail)
         {
             string[] p = detail.Split('|');

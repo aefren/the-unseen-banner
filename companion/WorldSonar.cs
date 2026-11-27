@@ -36,7 +36,7 @@ namespace TheUnseenBanner.Companion
 
         private static readonly object Sync = new();
         private static readonly string[] CategoryNames =
-            { "settlement", "location", "allied", "hostile" };
+            { "settlement", "location", "allied", "hostile", "company" };
 
         private static WorldSonarSettings _settings = new();
         private static readonly Dictionary<string, double[]> Samples = new();
@@ -46,6 +46,10 @@ namespace TheUnseenBanner.Companion
         private static Thread? _mixer;
         private static volatile bool _running;
         private static DateTime _lastScene = DateTime.MinValue;
+        /// <summary>When the last focus cue was fired. Its own clock, not the scene's:
+        /// a cue must be able to sound while the ambient sonar is switched off, and it
+        /// must not keep a stale scene breathing.</summary>
+        private static DateTime _lastCue = DateTime.MinValue;
         private static bool _ready;
         private static bool _failureReported;
 
@@ -81,6 +85,9 @@ namespace TheUnseenBanner.Companion
             internal double LeftGain;
             internal double RightGain;
             internal int Delay;
+            /// <summary>A focus cue rather than a scene ping, so the next focus can
+            /// silence it without touching the ambient pings around it.</summary>
+            internal bool IsCue;
         }
 
         internal static void Init(string configPath)
@@ -99,6 +106,13 @@ namespace TheUnseenBanner.Companion
                 Load(folder, "location", _settings.LocationSample);
                 Load(folder, "allied", _settings.AlliedSample);
                 Load(folder, "hostile", _settings.HostileSample);
+                // The player's own company, pinged only while the map explorer's cursor
+                // is away from it. Its own cue because sharing the allied one made the
+                // anchor indistinguishable from a fifth ally in play.
+                Load(folder, "company", _settings.CompanySample);
+                // Not a scene category (it is absent from CategoryNames on purpose):
+                // just a sample the focus cue borrows the mixer to place.
+                Load(folder, "selected", _settings.SelectedSample);
 
                 Categories.Clear();
                 for (int i = 0; i < CategoryNames.Length; i++)
@@ -430,14 +444,20 @@ namespace TheUnseenBanner.Companion
             lock (Sync)
             {
                 if (!_ready) return false;
-                if ((DateTime.UtcNow - _lastScene).TotalMilliseconds
-                    > _settings.SceneTimeoutMilliseconds)
-                {
-                    return false;
-                }
+                DateTime now = DateTime.UtcNow;
+                bool sceneLive = (now - _lastScene).TotalMilliseconds
+                    <= _settings.SceneTimeoutMilliseconds;
+                bool cueLive = (now - _lastCue).TotalMilliseconds
+                    <= _settings.SceneTimeoutMilliseconds;
+                // A focus cue keeps the mixer awake on its own, so L still places a row
+                // with the ambient sonar silenced; a stale scene stops spawning pings
+                // all the same, so the cue never resurrects a map the mod stopped
+                // describing.
+                if (!sceneLive && !cueLive) return false;
 
                 foreach (KeyValuePair<string, Category> entry in Categories)
                 {
+                    if (!sceneLive) break;
                     Category category = entry.Value;
                     if (!category.Enabled || category.Elements.Length == 0) continue;
                     if (!Samples.TryGetValue(entry.Key, out double[]? sample)) continue;
@@ -469,7 +489,8 @@ namespace TheUnseenBanner.Companion
             return true;
         }
 
-        private static void Spawn(string category, double[] sample, Element element, int delay)
+        private static void Spawn(string category, double[] sample, Element element,
+            int delay, bool isCue = false)
         {
             if (Voices.Count >= _settings.MaximumVoices) return;
 
@@ -488,8 +509,56 @@ namespace TheUnseenBanner.Companion
                 Rate = Math.Pow(2.0, semitones / 12.0),
                 LeftGain = Math.Cos(angle) * gain,
                 RightGain = Math.Sin(angle) * gain,
-                Delay = delay
+                Delay = delay,
+                IsCue = isCue
             });
+        }
+
+        /// <summary>Place the radar row that L has just focused: one shot of the
+        /// selected cue, panned and transposed by the same arithmetic the ambient pings
+        /// use, so a row heard at two o'clock sits exactly where its ping sits.
+        ///
+        /// Last focus wins, like the battlefield cursor: a held L sweeping the list
+        /// replaces its own cue instead of stacking a dozen of them. Only the cue is
+        /// dropped, never the scene pings playing around it.</summary>
+        /// <param name="position">"dx/dy" in whole tiles from the sonar's origin,
+        /// positive east and north — the same frame the scene elements use.</param>
+        internal static void PlayCue(string position)
+        {
+            string[] parts = position.Split('/');
+            if (parts.Length < 2) return;
+            if (!int.TryParse(parts[0], NumberStyles.Integer,
+                CultureInfo.InvariantCulture, out int dx)) return;
+            if (!int.TryParse(parts[1], NumberStyles.Integer,
+                CultureInfo.InvariantCulture, out int dy)) return;
+            if (dx is < -512 or > 512 || dy is < -512 or > 512) return;
+
+            lock (Sync)
+            {
+                if (!_ready || !Samples.ContainsKey("selected")) return;
+                // Set before the mixer is armed, because the thread reads it on its very
+                // first block to decide whether it has anything to stay alive for.
+                _lastCue = DateTime.UtcNow;
+            }
+
+            // Armed BEFORE the voice is queued, never after. Start clears the voice list
+            // as it spins the thread up - harmless for a scene, which re-spawns its
+            // pings every cadence, fatal for a one-shot that would be thrown away before
+            // its first sample. Outside the lock, as Apply does it: Start takes the same
+            // one, and a mixer already running makes this a no-op.
+            Start();
+
+            lock (Sync)
+            {
+                if (!_ready) return;
+                if (!Samples.TryGetValue("selected", out double[]? sample)) return;
+
+                // Last focus wins: drop our own previous cue and nothing else.
+                Voices.RemoveAll(v => v.IsCue);
+                Spawn("selected", sample,
+                    new Element(dx, dy, Math.Sqrt(dx * (double)dx + dy * (double)dy)),
+                    0, true);
+            }
         }
 
         private static double CategoryGain(string category)
@@ -499,6 +568,8 @@ namespace TheUnseenBanner.Companion
                 "settlement" => _settings.SettlementGain,
                 "location" => _settings.LocationGain,
                 "allied" => _settings.AlliedGain,
+                "company" => _settings.CompanyGain,
+                "selected" => _settings.SelectedGain,
                 _ => _settings.HostileGain
             };
         }
@@ -609,12 +680,16 @@ namespace TheUnseenBanner.Companion
             public string WorldLocationSample { get; set; } = "locations.wav";
             public string WorldAlliedSample { get; set; } = "allied.wav";
             public string WorldHostileSample { get; set; } = "hostile.wav";
+            public string WorldCompanySample { get; set; } = "company.wav";
+            public string WorldSelectedSample { get; set; } = "selected.wav";
 
             public double WorldVolume { get; set; } = 0.55;
             public double WorldSettlementGain { get; set; } = 0.9;
             public double WorldLocationGain { get; set; } = 0.9;
             public double WorldAlliedGain { get; set; } = 1.0;
             public double WorldHostileGain { get; set; } = 1.0;
+            public double WorldCompanyGain { get; set; } = 1.0;
+            public double WorldSelectedGain { get; set; } = 1.0;
 
             /// <summary>Pan per tile east or west. An eighth means the cue is hard over
             /// at eight tiles, which is about as far as the map is read at once.
@@ -657,10 +732,14 @@ namespace TheUnseenBanner.Companion
             internal string LocationSample => WorldLocationSample;
             internal string AlliedSample => WorldAlliedSample;
             internal string HostileSample => WorldHostileSample;
+            internal string CompanySample => WorldCompanySample;
+            internal string SelectedSample => WorldSelectedSample;
             internal double Volume => WorldVolume;
             internal double SettlementGain => WorldSettlementGain;
             internal double LocationGain => WorldLocationGain;
             internal double AlliedGain => WorldAlliedGain;
+            internal double CompanyGain => WorldCompanyGain;
+            internal double SelectedGain => WorldSelectedGain;
             internal double HostileGain => WorldHostileGain;
             internal double PanPerTile => WorldPanPerTile;
             internal double SemitonesPerTile => WorldSemitonesPerTile;
@@ -713,6 +792,8 @@ namespace TheUnseenBanner.Companion
                 WorldLocationGain = Math.Clamp(WorldLocationGain, 0.0, 2.0);
                 WorldAlliedGain = Math.Clamp(WorldAlliedGain, 0.0, 2.0);
                 WorldHostileGain = Math.Clamp(WorldHostileGain, 0.0, 2.0);
+                WorldCompanyGain = Math.Clamp(WorldCompanyGain, 0.0, 2.0);
+                WorldSelectedGain = Math.Clamp(WorldSelectedGain, 0.0, 2.0);
                 WorldPanPerTile = Math.Clamp(WorldPanPerTile, 0.0, 1.0);
                 WorldSemitonesPerTile = Math.Clamp(WorldSemitonesPerTile, 0.0, 6.0);
                 WorldMaximumSemitones = Math.Clamp(WorldMaximumSemitones, 0.0, 24.0);

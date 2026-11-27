@@ -2449,7 +2449,7 @@
 	// The cadences offered in the options, in milliseconds. The companion clamps to
 	// the same ends, so adding one here cannot produce a cadence it refuses.
 	Intervals = [250, 500, 1000, 2000, 5000],
-	Order = ["settlement", "location", "allied", "hostile"],
+	Order = ["settlement", "location", "allied", "hostile", "company"],
 	// Defaults: all three on, one ping a second. The feature exists to be heard, and
 	// one keystroke in Ctrl+F1 silences any category that gets in the way. These live
 	// here rather than in the companion because the player changes them from inside
@@ -2458,7 +2458,13 @@
 		settlement = { enabled = true, interval = 1000 },
 		location = { enabled = true, interval = 1000 },
 		allied = { enabled = true, interval = 1000 },
-		hostile = { enabled = true, interval = 1000 }
+		hostile = { enabled = true, interval = 1000 },
+		// The company anchor, heard only while the explorer's cursor owns the origin.
+		// It began life inside the allied category, sharing its cue to cost no asset —
+		// and the first campaign hour settled that: the player heard his own company as
+		// an allied party and counted it as one. A cue of its own is what makes the
+		// anchor an anchor instead of a fifth ally.
+		company = { enabled = true, interval = 1000 }
 	},
 	// Leaving the map entirely: say so rather than letting the companion time out,
 	// which would keep the map pinging for a couple of seconds over the main menu.
@@ -2515,20 +2521,28 @@
 	// Offsets in whole tiles, positive east and north. SquareCoords rather than Pos:
 	// the companion turns these into pan and pitch, and a party drifting inside its
 	// own tile would wobble the stereo image without ever meaning anything new.
-	function offset(_playerTile, _tile)
+	// _entity rides along unused by pack(), which reads only the offsets: it is there so
+	// WorldRadar can walk exactly the elements that are sounding, from this one scan,
+	// instead of running a second one that could disagree about range or visibility.
+	function offset(_originTile, _tile, _entity = null)
 	{
 		return {
-			dx = _tile.SquareCoords.X - _playerTile.SquareCoords.X,
-			dy = _tile.SquareCoords.Y - _playerTile.SquareCoords.Y,
-			d = _playerTile.getDistanceTo(_tile)
+			dx = _tile.SquareCoords.X - _originTile.SquareCoords.X,
+			dy = _tile.SquareCoords.Y - _originTile.SquareCoords.Y,
+			d = _originTile.getDistanceTo(_tile),
+			e = _entity
 		};
 	},
 	// Everything in range, per category, nearest first and capped. Only the categories
 	// the player has switched on are walked: a scan nobody will hear is one the map
 	// does not have to pay for.
-	function collect(_player, _playerTile)
+	function collect(_player, _originTile)
 	{
-		local found = { settlement = [], location = [], allied = [], hostile = [] };
+		local found = { settlement = [], location = [], allied = [], hostile = [],
+			company = [] };
+		// True when the origin is the explorer's cursor rather than the company, which
+		// is what earns the company a ping of its own at the bottom of this function.
+		local fromCursor = !_originTile.isSameTileAs(_player.getTile());
 
 		if (this.Settings.settlement.enabled)
 		{
@@ -2541,7 +2555,7 @@
 				// screen whether or not the company can currently see it.
 				if (s == null || !s.isAlive() || s.getTile() == null) continue;
 				if (!s.isDiscovered()) continue;
-				local at = this.offset(_playerTile, s.getTile());
+				local at = this.offset(_originTile, s.getTile(), s);
 				if (at.d > this.Range) continue;
 				found.settlement.push(at);
 			}
@@ -2560,7 +2574,7 @@
 				if (l.getTile() == null) continue;
 				if (::UnseenBanner.isLandmark(l)) continue;
 				if (!l.isDiscovered()) continue;
-				local at = this.offset(_playerTile, l.getTile());
+				local at = this.offset(_originTile, l.getTile(), l);
 				if (at.d > this.Range) continue;
 				found.location.push(at);
 			}
@@ -2586,7 +2600,7 @@
 			{
 				local kind = this.kindOf(e, _player);
 				if (kind == null || !this.Settings[kind].enabled) continue;
-				local at = this.offset(_playerTile, e.getTile());
+				local at = this.offset(_originTile, e.getTile(), e);
 				if (at.d > this.Range) continue;
 				found[kind].push(at);
 			}
@@ -2596,6 +2610,20 @@
 		{
 			::UnseenBanner.WorldSurvey.sortByDistance(found[id]);
 			while (found[id].len() > this.MaxPerCategory) found[id].pop();
+		}
+
+		// The company's own ping, and only while the cursor owns the origin: measured
+		// FROM the company it would be a cue on top of the listener, saying nothing.
+		// Deliberately added AFTER the per-category cap and outside the Range filter
+		// rather than inside the party loop, because this is the anchor the rest of the
+		// scene is read against: four noble patrols near a town must not be able to push
+		// it out of its own category, and a cursor that has wandered past Range is
+		// exactly when the ear needs it most. The companion clamps pan and floors the
+		// distance gain, so an anchor thirty tiles out stays quietly audible and
+		// hard-panned instead of vanishing.
+		if (fromCursor && this.Settings.company.enabled)
+		{
+			found.company.push(this.offset(_originTile, _player.getTile(), _player));
 		}
 		return found;
 	},
@@ -2642,6 +2670,25 @@
 			return false;
 		return true;
 	},
+	// Where the scene is heard from: the hex the map explorer's cursor stands on while
+	// that mode is on, the company otherwise. The CURSOR and not the camera, even though
+	// the camera now rides the cursor - the camera also moves for things the player never
+	// ordered (a contract showing its destination, the glide back from a town, the
+	// vanilla lock snapping to the company, an onlooker's mouse), and a soundscape that
+	// lurched for any of those would be unexplainable by ear. Both this and the camera
+	// derive from the one tile, so what is heard and what is on screen cannot disagree.
+	//
+	// WorldRadar asks this too: the list it walks has to be measured from the same hex
+	// the cues are, or the two would describe different maps.
+	function originTile(_playerTile)
+	{
+		if (::UnseenBanner.WorldCursor.isActive()
+			&& ::UnseenBanner.WorldCursor.getTile() != null)
+		{
+			return ::UnseenBanner.WorldCursor.getTile();
+		}
+		return _playerTile;
+	},
 	// _now is the caller's this.Time.getRealTimeF(), for the same reason WorldDiscovery
 	// takes it: Time is only reachable through a hooked instance's own delegate.
 	//
@@ -2664,7 +2711,8 @@
 		local playerTile = player.getTile();
 		if (playerTile == null) { this.silence(); return; }
 
-		local scene = this.pack(this.collect(player, playerTile));
+		local originTile = this.originTile(playerTile);
+		local scene = this.pack(this.collect(player, originTile));
 		if (scene == this.m.LastScene && _now - this.m.LastSendTime < this.Heartbeat)
 			return;
 
@@ -2673,6 +2721,263 @@
 		::UnseenBanner.sendMessage("sonar", scene, "world.sonar");
 	}
 };
+
+// Radar list (phase 4.10). The sonar says that something is out there and which way it
+// lies; it cannot say what it is. B names everything the company knows, measured from
+// the company, with no range at all. This is the missing middle: name exactly the
+// elements that are sounding right now, measured from wherever the sonar is listening —
+// which, since the explorer's cursor owns that origin, is wherever the player is looking.
+//
+// Not a list with a screen and arrow keys of its own: a cycle, the same gesture the
+// battlefield already uses for Z (enemies) and H (allies) — L alone towards the farther,
+// Shift+L back towards the nearer. The arrows stay with the cursor, there is nothing to
+// close, and the muscle memory carries over from combat.
+//
+// Every row comes out of WorldSonar.collect, the very call that builds the scene being
+// heard, so the list and the cues cannot disagree about range, fog or the four-per-
+// category cap. What can be heard is what can be walked to, by construction rather than
+// by two code paths being kept in step by hand.
+::UnseenBanner.WorldRadar <- {
+	m = {
+		Items = null,
+		Index = -1,
+		// SquareCoords of the origin this list was built from. A different one means the
+		// cursor moved (or the company walked) and the list no longer describes anything.
+		OriginX = 0,
+		OriginY = 0,
+		// V has drilled into the focused row: the rows of its detail, and where in them.
+		// Null means the player is out on the sweep itself.
+		Detail = null,
+		DetailIndex = 0,
+		// True from the press of V until its release. V is a toggle and the engine repeats
+		// a held key as a stream of fresh presses, so without this one physical press
+		// opens the detail and closes it again — the trap the tactical inspect list hit.
+		InspectHeld = false
+	},
+	Key = 22,          // l: unbound in vanilla on the map, and not an MSU keybind either
+	ActivateKey = 39,  // enter
+	InspectKey = 32,   // v
+	MoveKeys = {
+		[49] = "up",
+		[51] = "down",
+		[45] = "home",
+		[44] = "end"
+	},
+	function reset()
+	{
+		this.m.Items = null;
+		this.m.Index = -1;
+		this.m.OriginX = 0;
+		this.m.OriginY = 0;
+		this.m.Detail = null;
+		this.m.DetailIndex = 0;
+		this.m.InspectHeld = false;
+	},
+	function inDetail()
+	{
+		return this.m.Detail != null;
+	},
+	// V belongs to the radar only while there is a focused row to describe, or a detail
+	// already open on one. With nothing focused it stays the map cursor's key, exactly as
+	// before — and since the focus dies the moment the origin moves, walking the cursor
+	// one hex hands V straight back.
+	function handlesDetailKey(_code)
+	{
+		if (_code == this.InspectKey) return this.inDetail() || this.hasFocus();
+		return this.inDetail() && (_code in this.MoveKeys);
+	},
+	// The hex the sonar is listening from, which is what the list is measured from too.
+	// WorldSonar owns that rule and this asks it rather than repeating it: one definition
+	// is what keeps the list and the cues talking about the same place.
+	function origin()
+	{
+		local player = ::World.State.getPlayer();
+		if (player == null) return null;
+		local tile = player.getTile();
+		if (tile == null) return null;
+		return ::UnseenBanner.WorldSonar.originTile(tile);
+	},
+	// A list belongs to one origin. Moving the cursor does not reorder it underneath the
+	// player: it throws it away. A focus that survived the move would leave Enter acting
+	// on something the ear never placed from here.
+	function isStale(_originTile)
+	{
+		if (this.m.Items == null || _originTile == null) return true;
+		return _originTile.SquareCoords.X != this.m.OriginX
+			|| _originTile.SquareCoords.Y != this.m.OriginY;
+	},
+	function hasFocus()
+	{
+		if (this.isStale(this.origin())) return false;
+		return this.m.Index >= 0 && this.m.Index < this.m.Items.len();
+	},
+	function build(_originTile)
+	{
+		this.m.Detail = null;
+		this.m.DetailIndex = 0;
+		this.m.Items = [];
+		this.m.Index = -1;
+		this.m.OriginX = _originTile.SquareCoords.X;
+		this.m.OriginY = _originTile.SquareCoords.Y;
+
+		local player = ::World.State.getPlayer();
+		if (player == null) return;
+
+		local found = ::UnseenBanner.WorldSonar.collect(player, _originTile);
+		foreach( kind in ::UnseenBanner.WorldSonar.Order )
+		{
+			if (!::UnseenBanner.WorldSonar.isEnabled(kind)) continue;
+			foreach( at in found[kind] )
+			{
+				if (at.e == null || at.e.getTile() == null) continue;
+				this.m.Items.push({ e = at.e, kind = kind, d = at.d });
+			}
+		}
+		// Nearest first with the categories mixed, not grouped: a sweep answers "what is
+		// around here", in the order the ear would reach for it, and every row says which
+		// kind it is anyway.
+		::UnseenBanner.WorldSurvey.sortByDistance(this.m.Items);
+	},
+	function cycle(_step, _state)
+	{
+		local originTile = this.origin();
+		if (originTile == null) return;
+		if (this.isStale(originTile)) this.build(originTile);
+
+		if (this.m.Items.len() == 0)
+		{
+			::UnseenBanner.sendMessage("interrupt", "", "world.radar.empty");
+			return;
+		}
+
+		// The first press lands on the nearest element rather than on a remembered row:
+		// the list was built from where the player is listening right now.
+		if (this.m.Index < 0) this.m.Index = _step > 0 ? 0 : this.m.Items.len() - 1;
+		else this.m.Index = (this.m.Index + _step + this.m.Items.len())
+			% this.m.Items.len();
+
+		this.announce(originTile);
+	},
+	function announce(_originTile)
+	{
+		local it = this.m.Items[this.m.Index];
+		local tile = it.e.getTile();
+		// A party that died between the scan and this press: drop the whole list rather
+		// than read a hole in it, and let the next L rebuild from what is there now.
+		if (tile == null) { this.reset(); return; }
+
+		// Measured here and not taken from the row: the list is thrown away when the
+		// ORIGIN moves, but a party can walk a tile under it while the world runs, and a
+		// cue pointing one hex off the bearing just spoken is worse than no cue. Through
+		// WorldSonar's own offset so the ping lands exactly where its scene ping would.
+		local at = ::UnseenBanner.WorldSonar.offset(_originTile, tile);
+		// The cue goes out BEFORE the speech: both travel the same log tail, and the ping
+		// is what places the row in the player's head while the name is still being
+		// spoken. It rides the sonar channel, so it never passes through the speech
+		// queue, the de-duplicator or the cleaner - it is a sound, not an utterance.
+		::UnseenBanner.sendMessage("sonar", at.dx + "/" + at.dy, "world.cue");
+		::UnseenBanner.sendMessage("interrupt", it.e.getName(), "world.radar.item",
+			it.kind,
+			::UnseenBanner.WorldSurvey.posDetail(_originTile, tile)
+				+ "|" + (this.m.Index + 1) + "|" + this.m.Items.len());
+	},
+	// V drills into the focused row. The rows are built by the B survey's own helpers —
+	// the flattened native tooltip and its rebuilt faction relations — so a settlement
+	// read from the radar says exactly what the same settlement read from B says, down to
+	// the wording, and a translation covers both at once. Nothing here is radar-specific
+	// except where the list came from.
+	function openDetail()
+	{
+		if (!this.hasFocus()) return;
+		local e = this.m.Items[this.m.Index].e;
+		if (e == null || !e.isAlive())
+		{
+			::UnseenBanner.sendMessage("interrupt", "", "world.inspect.gone");
+			return;
+		}
+
+		// The explorer's own V list reads the same Up/Down one level down, so the two
+		// cannot be open at once: this one wins the key while a row is focused, and takes
+		// the other with it rather than leaving a list nobody can steer.
+		::UnseenBanner.WorldCursor.closeList(false);
+
+		local survey = ::UnseenBanner.WorldSurvey;
+		local lines = survey.buildDetail(e);
+		local relations = survey.relationRows(e);
+		local total = lines.len() + relations.len();
+		local detail = [];
+		// Header first, naming the entity and counting the rows: by the time the sub-list
+		// has been walked, the row it was opened from is several keystrokes back.
+		local header = total == 0
+			? "world.inspect.screen.empty"
+			: (total == 1 ? "world.inspect.screen.one" : "world.inspect.screen");
+		detail.push(survey.item(header, e.getName(), "" + total));
+		foreach( t in lines ) detail.push(survey.item("world.inspect.item", t));
+		foreach( r in relations ) detail.push(r);
+
+		this.m.Detail = detail;
+		this.m.DetailIndex = 0;
+		this.announceDetail();
+	},
+	// _announce re-reads the row the detail was opened from, the same way the B survey
+	// comes back up a level: silent when the player is leaving for somewhere else.
+	function closeDetail(_announce)
+	{
+		if (this.m.Detail == null) return;
+		this.m.Detail = null;
+		this.m.DetailIndex = 0;
+		if (_announce && this.hasFocus()) this.announce(this.origin());
+	},
+	function toggleDetail()
+	{
+		if (this.inDetail()) this.closeDetail(true);
+		else this.openDetail();
+	},
+	function moveDetail(_code)
+	{
+		if (this.m.Detail == null || this.m.Detail.len() == 0) return;
+		local idx = this.m.DetailIndex;
+		local dir = this.MoveKeys[_code];
+		if (dir == "up") idx -= 1;
+		else if (dir == "down") idx += 1;
+		else if (dir == "home") idx = 0;
+		else idx = this.m.Detail.len() - 1;
+
+		if (idx < 0) idx = 0;
+		if (idx >= this.m.Detail.len()) idx = this.m.Detail.len() - 1;
+		this.m.DetailIndex = idx;
+		this.announceDetail();
+	},
+	function announceDetail()
+	{
+		if (this.m.Detail == null || this.m.Detail.len() == 0) return;
+		local it = this.m.Detail[this.m.DetailIndex];
+		::UnseenBanner.sendMessage("interrupt", it.texto, it.cat, it.valor, it.detalle);
+	},
+	// Enter on the focused element: the same AutoAttack / AutoEnterLocation funnel the B
+	// survey, the explorer's own list and a mouse click all go through, so travelling from
+	// the radar gives exactly the order those give. Shift measures the trip instead.
+	function activate(_state, _shift)
+	{
+		if (!this.hasFocus()) return;
+		local it = this.m.Items[this.m.Index];
+		// The anchor is a fact about where home is, not a destination to be ordered.
+		if (it.kind == "company")
+		{
+			::UnseenBanner.sendMessage("interrupt", "", "world.radar.company");
+			return;
+		}
+
+		local state = _state != null ? _state : ::World.State;
+		if (_shift)
+		{
+			::UnseenBanner.WorldRoute.announceEntityPreview(state, it.e);
+			return;
+		}
+		::UnseenBanner.WorldEnter.tryInteract(state, it.e);
+	}
+};
+
 
 // A battle between two AI parties out on the map (user request, ago 2026). When two
 // hostile parties meet away from the company they fight an abstract battle, with no
@@ -4241,7 +4546,15 @@
 		// held for longer than a moment would open and immediately close again — the bug
 		// the tactical cursor's own InspectKeyHeld latch exists for. Directional and list
 		// keys are deliberately excluded: holding those to sweep the map must repeat.
-		Held = {}
+		Held = {},
+		// True while vanilla's camera lock was found switched on and is being held off
+		// for us, so it can be put back exactly as it was. Remembered rather than read
+		// back at the end, because X flips it through MSU's own keybind behind our back.
+		CameraWasLocked = false,
+		// One-shot pass for our OWN call to vanilla's camera-lock funnel, which the veto
+		// on that funnel would otherwise eat along with the player's. Same shape as
+		// MenuVeto: armed immediately before the call, consumed by it.
+		LockToggleArmed = false
 	},
 	ToggleKey = 23,    // m -> mode on/off
 	RecenterKey = 34,  // x -> cursor back to the company; Shift+x reports its bearing
@@ -4271,6 +4584,89 @@
 	// inside its own tile as it walks), and whatever it over-collects the filter drops.
 	// Twice the engine's contact radius (Const.World.CombatSettings.CombatPlayerDistance).
 	ScanRadius = 200.0,
+	// Whether the camera rides the cursor, so a sighted onlooker sees the hex the blind
+	// player is reading. A behaviour rather than a tunable constant, kept in one place
+	// so it can be turned off; an Options row for it is roadmap 6.x.
+	CameraFollow = true,
+	// Called every frame from world_state.onUpdate, deliberately NOT from step(): the
+	// camera is moved behind our back by the vanilla camera lock (which re-pins it to
+	// the company on a frame hook of its own), by MSU's X toggling that lock, by a
+	// contract's moveTo, by the glide back after leaving a town, by the return from a
+	// battle this mode survives, by a load, and by an onlooker's own mouse drag. One
+	// per-frame pin re-asserts over every one of them with no special case for any; a
+	// per-step setPos would need a special case each.
+	//
+	// setPos and not moveToPos: a held direction repeats at KeyGate's cadence, and
+	// queued glides would leave the view trailing several hexes behind the voice.
+	//
+	// _tempSettings is world_state's own Settings.getTempGameplaySettings(), read by the
+	// caller inside the hooked body: `this.Settings` resolves there — vanilla's line in
+	// that very function does it — which is not something a bare ::Settings in mod scope
+	// can be trusted to do, the same reason WorldSonar.tick is handed this.Time.
+	function pinCamera(_state, _tempSettings)
+	{
+		if (!this.CameraFollow) return;
+
+		if (!this.m.Active || this.m.Tile == null)
+		{
+			this.restoreCameraLock(_state, _tempSettings);
+			return;
+		}
+
+		// Vanilla's camera lock cannot merely be out-written. It re-pins the view to the
+		// company inside the original, BEFORE camera.update(), while this pin lands
+		// after it — so which of the two the frame renders is a native detail, and with
+		// the lock on the cursor could be left moving a camera nobody sees. It is
+		// switched off for as long as the cursor owns the camera and put back when the
+		// mode ends. Through the topbar funnel, not by writing the flag, so the lock
+		// button on screen keeps telling an onlooker the truth.
+		//
+		// This matters on a plain campaign, not in theory: with the mode off, X is the
+		// mod's own "where am I" key, and every press of it has been flipping this lock
+		// through MSU ever since — so whether it is on when M is pressed is a coin toss.
+		if (_tempSettings != null && _tempSettings.CameraLocked
+			&& !this.m.CameraWasLocked)
+		{
+			this.m.CameraWasLocked = true;
+			this.toggleVanillaLock(_state);
+		}
+
+		::World.getCamera().setPos(this.m.Tile.Pos);
+	},
+	// Put vanilla's lock back exactly as it was found. Driven from the same frame hook
+	// rather than from toggle(), so every way the mode can end — M again, a load, the
+	// reset a battle brings — hands the lock back without a path of its own.
+	function restoreCameraLock(_state, _tempSettings)
+	{
+		if (!this.m.CameraWasLocked) return;
+		this.m.CameraWasLocked = false;
+		// Already back on (the player pressed X with the mode off): nothing to undo.
+		if (_tempSettings == null || _tempSettings.CameraLocked) return;
+		this.toggleVanillaLock(_state);
+	},
+	function toggleVanillaLock(_state)
+	{
+		if (_state == null || _state.m.WorldScreen == null) return;
+		local module = _state.m.WorldScreen.getTopbarOptionsModule();
+		if (module == null) return;
+		this.m.LockToggleArmed = true;
+		module.onCameraLockButtonPressed();
+	},
+	function consumeLockToggle()
+	{
+		if (!this.m.LockToggleArmed) return false;
+		this.m.LockToggleArmed = false;
+		return true;
+	},
+	// Mode off: hand the view back to the company with the engine's own glide - the
+	// call a contract uses to show the player something - rather than a jump cut, so an
+	// onlooker can follow where the view went instead of being teleported with it.
+	function releaseCamera()
+	{
+		if (!this.CameraFollow) return;
+		local player = ::World.State.getPlayer();
+		if (player != null) ::World.getCamera().moveTo(player);
+	},
 	function isActive()
 	{
 		return this.m.Active;
@@ -4429,6 +4825,8 @@
 			this.closeList(false);
 			this.m.Active = false;
 			this.m.Tile = null;
+			// After m.Active is cleared, so the pin is already standing down.
+			this.releaseCamera();
 			::UnseenBanner.sendMessage("interrupt", "", "world.cursor.off");
 			return;
 		}
@@ -14952,9 +15350,9 @@
 		["combat.ground"] = ["move", "take", "close"],
 		["combat.result"] = ["move", "activate", "details", "lootall", "repeat"],
 		["world"] = ["move", "march", "brake", "enter", "route", "region", "regions", "places", "parties",
-			"tracks", "roads", "status", "explorer", "camp", "campdetails", "sheet", "obituary",
+			"radar", "tracks", "roads", "status", "explorer", "camp", "campdetails", "sheet", "obituary",
 			"relations", "retinue", "menu"],
-		["world.explorer"] = ["move", "recenter", "bearing", "region", "list", "travel", "preview", "leave"],
+		["world.explorer"] = ["move", "recenter", "bearing", "region", "radar", "list", "travel", "preview", "leave"],
 		["world.survey"] = ["move", "details", "nearby", "activate", "pages", "close"],
 		["world.near"] = ["move", "deeper", "details", "back", "activate", "close"],
 		["world.regions"] = ["move", "sections", "details", "activate", "close"],
@@ -15135,7 +15533,9 @@
 		{ id = "sonar.allied", category = "allied", rate = false },
 		{ id = "sonar.allied.rate", category = "allied", rate = true },
 		{ id = "sonar.hostile", category = "hostile", rate = false },
-		{ id = "sonar.hostile.rate", category = "hostile", rate = true }
+		{ id = "sonar.hostile.rate", category = "hostile", rate = true },
+		{ id = "sonar.company", category = "company", rate = false },
+		{ id = "sonar.company.rate", category = "company", rate = true }
 	],
 	// Every sound the sonar can currently produce, each one playable on its own.
 	// The parameters are the very ones the tile cursor sends, so what the tutorial
@@ -16272,6 +16672,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		::UnseenBanner.WorldRoute.reset();
 		::UnseenBanner.WorldDiscovery.reset();
 		::UnseenBanner.WorldSonar.reset();
+		::UnseenBanner.WorldRadar.reset();
 		::UnseenBanner.WorldBattle.reset();
 		::UnseenBanner.WorldCamp.reset();
 		::UnseenBanner.WorldTracks.reset();
@@ -16302,6 +16703,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		::UnseenBanner.WorldRoute.reset();
 		::UnseenBanner.WorldDiscovery.reset();
 		::UnseenBanner.WorldSonar.reset();
+		::UnseenBanner.WorldRadar.reset();
 		::UnseenBanner.WorldBattle.reset();
 		::UnseenBanner.WorldCamp.reset();
 		::UnseenBanner.WorldTracks.reset();
@@ -16332,6 +16734,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		::UnseenBanner.WorldRoute.reset();
 		::UnseenBanner.WorldDiscovery.reset();
 		::UnseenBanner.WorldSonar.reset();
+		::UnseenBanner.WorldRadar.reset();
 		::UnseenBanner.WorldBattle.reset();
 		::UnseenBanner.WorldCamp.reset();
 		::UnseenBanner.WorldTracks.reset();
@@ -16403,6 +16806,12 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		// way, but without the pause gate above it: a company standing still is
 		// precisely when its surroundings are listened to.
 		::UnseenBanner.WorldSonar.tick(this.Time.getRealTimeF(), this);
+		// Map explorer (phase 4.6): the camera rides the cursor. Last in the frame and
+		// after the original on purpose - world_state.onUpdate is where the vanilla
+		// camera lock does its own per-frame setPos, and of the two writes the one
+		// that lands last is the one the frame renders.
+		::UnseenBanner.WorldCursor.pinCamera(this,
+			this.Settings.getTempGameplaySettings());
 	}
 
 	// Both T and the clickable topbar button reach this funnel; native movement
@@ -17185,6 +17594,39 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 			}
 		}
 
+		// Radar detail (V on the focused row). This block sits ahead of the explorer's
+		// on purpose: V there reads the hex under the CURSOR, and whichever block runs
+		// first owns the key, so a focused radar row only wins by being asked first. V with nothing focused is still the cursor's
+		// "read this hex", and the focus dies with its origin, so one step of the cursor
+		// gives V back. Up/Down/Home/End are claimed only while the detail is actually
+		// open, so they never stop belonging to whatever else wants them.
+		if (mapFree && ::UnseenBanner.WorldRadar.handlesDetailKey(code))
+		{
+			if (_key.getState() == 1)
+			{
+				if (code == ::UnseenBanner.WorldRadar.InspectKey)
+				{
+					if (!::UnseenBanner.WorldRadar.m.InspectHeld)
+					{
+						::UnseenBanner.WorldRadar.m.InspectHeld = true;
+						::UnseenBanner.WorldRadar.toggleDetail();
+					}
+				}
+				else if (::UnseenBanner.KeyGate.shouldFire(code,
+					this.Time.getRealTimeF()))
+				{
+					::UnseenBanner.WorldRadar.moveDetail(code);
+				}
+			}
+			else
+			{
+				if (code == ::UnseenBanner.WorldRadar.InspectKey)
+					::UnseenBanner.WorldRadar.m.InspectHeld = false;
+				else ::UnseenBanner.KeyGate.release(code);
+			}
+			return true;
+		}
+
 		// Map explorer (phase 4.6). M toggles the mode; while it is on the cursor owns
 		// Q/W/E/A/S/D, X and G, and while its tile list is up it owns Up/Down/Home/End and
 		// Enter. Every one of those keys is acted on at PRESS and consumed in both states:
@@ -17223,6 +17665,43 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 			{
 				::UnseenBanner.WorldCursor.release(code);
 			}
+			return true;
+		}
+
+		// Radar cycle (phase 4.10): L walks outwards through what the sonar is hearing,
+		// Shift+L back inwards. Through KeyGate like the cursor's own directions, so a
+		// held L sweeps the list at the same cadence a held direction sweeps the map.
+		// The key has no vanilla binding here, but both states are consumed anyway so
+		// nothing can act on half a press.
+		if (mapFree && code == ::UnseenBanner.WorldRadar.Key)
+		{
+			if (_key.getState() == 1)
+			{
+				if (::UnseenBanner.KeyGate.shouldFire(code, this.Time.getRealTimeF()))
+				{
+					// The detail described the row being left, so it goes with it, and the
+					// other readouts go the way they go for every cursor key: a sweep that
+					// left B open behind it would leave Up/Down with two owners.
+					::UnseenBanner.WorldRadar.closeDetail(false);
+					::UnseenBanner.WorldStatus.reset();
+					::UnseenBanner.WorldSurvey.reset();
+					::UnseenBanner.WorldRegions.reset();
+					::UnseenBanner.WorldRadar.cycle(
+						(_key.getModifier() & 1) != 0 ? -1 : 1, this);
+				}
+			}
+			else ::UnseenBanner.KeyGate.release(code);
+			return true;
+		}
+
+		// Enter with a radar element focused travels to THAT element, not to whatever the
+		// company happens to be standing on. Acted on the release, the state WorldEnter
+		// uses, so the two cannot both fire; the focus dies with its origin, so this
+		// claims Enter only while the player is actually standing on a row.
+		if (mapFree && code == ::UnseenBanner.WorldRadar.ActivateKey
+			&& _key.getState() == 0 && ::UnseenBanner.WorldRadar.hasFocus())
+		{
+			::UnseenBanner.WorldRadar.activate(this, (_key.getModifier() & 1) != 0);
 			return true;
 		}
 
@@ -17394,6 +17873,22 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 	q.onTrackingButtonPressed = @(__original) function()
 	{
 		if (::UnseenBanner.WorldTracks.consumeRelease()) return;
+		__original();
+	}
+
+	// X inside the map explorer recentres the cursor, but MSU re-registers vanilla's X
+	// as a release-driven keybind of its own outside world_state's hook, so the camera
+	// lock was being toggled underneath us on every recentre. The per-frame pin makes
+	// that harmless while the mode is on - and then leaves the lock in whatever state
+	// the last X flipped it to, deciding by coin toss where the view goes when the mode
+	// ends. Vetoed while the cursor owns the camera; with the mode off the key is
+	// vanilla's as it always was. The pan keys reach this same funnel to unlock, and
+	// are vetoed with it for the same reason.
+	q.onCameraLockButtonPressed = @(__original) function()
+	{
+		// Our own handover of the lock, armed one call at a time.
+		if (::UnseenBanner.WorldCursor.consumeLockToggle()) { __original(); return; }
+		if (::UnseenBanner.WorldCursor.isActive()) return;
 		__original();
 	}
 });
