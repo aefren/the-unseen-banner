@@ -60,6 +60,17 @@ The list is built from what you can hear, measured from wherever you are
 listening, so it never names something the sonar is not sounding and never
 leaves out something it is.
 
+### Fixed: the game could freeze on load, and sound like it had gone silent
+
+If the mouse pointer happened to be outside the game's window when a campaign
+loaded, the game stopped dead on its very first frame. No music, no ambience,
+no sonar, no time passing — and yet the keyboard still answered, which made it
+look like a sound problem rather than a frozen world. Moving the mouse once
+over the window unfroze it.
+
+It cannot happen now: a game that has never seen the mouse simply has no
+tooltip to show, and carries on.
+
 ## 1.3
 
 Version 1.3 is about the ground the company crosses. A march is now measured

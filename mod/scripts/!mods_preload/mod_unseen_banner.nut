@@ -16083,6 +16083,59 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 	[50] = "right"
 };
 
+// A blind player never touches the mouse, and the engine answers Cursor.getX() with
+// null until a pointer has actually been somewhere. Vanilla never asks: both tooltip
+// entry points open with `_x = _x / scale`, and updateCursorAndTooltip hands them
+// Cursor.getX() raw. Null over a float throws.
+//
+// That throw is thrown from inside world_state.onUpdate, which is why it matters far
+// more than a missing tooltip: it aborts the frame where it lands, so camera.update,
+// World.update, updateScene and updateDayTime never run - and neither does our own
+// sonar tick, which sits in the same hook behind the original. A campaign that loaded
+// with the pointer parked outside the window froze on its first frame and went silent,
+// about forty-four identical errors a second, while still answering the keyboard,
+// because onKeyInput is a different entry point. It took "there is no game sound" to
+// notice, which is exactly how a blind player would meet it.
+//
+// Guarded at the tooltip funnel rather than in the two states that call it: both
+// world_state and tactical_state read the cursor the same unchecked way, and this is
+// one hook instead of two copies of vanilla's branching kept in step by hand.
+// Suppressing the hover is the whole fix - there is no pointer, so there is nothing
+// to describe, and everything downstream of the throw runs again.
+::UnseenBanner.PointerGuard <- {
+	m = {
+		Warned = false
+	},
+	// Said once per run, not once per frame: a guard that cannot be seen in the log is
+	// indistinguishable from a pointer that happened to have a position that time.
+	function missing(_x, _y)
+	{
+		if (_x != null && _y != null) return false;
+		if (!this.m.Warned)
+		{
+			this.m.Warned = true;
+			::logInfo("UnseenBanner: the mouse has no position yet; tooltip hover "
+				+ "suppressed so the frame survives (vanilla divides it by the UI "
+				+ "scale). Moving the mouse once restores it.");
+		}
+		return true;
+	}
+};
+
+::UnseenBanner.Mod.hook("scripts/ui/screens/tooltip/modules/tooltip", function(q) {
+	q.mouseEnterTile = @(__original) function( _x, _y, _entityId = null )
+	{
+		if (::UnseenBanner.PointerGuard.missing(_x, _y)) return;
+		__original(_x, _y, _entityId);
+	}
+
+	q.mouseHoverTile = @(__original) function( _x, _y )
+	{
+		if (::UnseenBanner.PointerGuard.missing(_x, _y)) return;
+		__original(_x, _y);
+	}
+});
+
 ::UnseenBanner.Mod.hook("scripts/root_state", function(q) {
 	local onInit = q.onInit;
 	q.onInit = @() function()
