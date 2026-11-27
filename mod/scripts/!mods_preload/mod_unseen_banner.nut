@@ -2439,10 +2439,31 @@
 	// moved" from "the map is gone". Must stay well under the companion's own
 	// worldSceneTimeoutMilliseconds.
 	Heartbeat = 1.0,
-	// How far out the sonar reaches, in tiles. Sight is what gates the parties (the
-	// fog test below); this is what keeps a map full of known towns from becoming a
-	// wall of sound.
+	// Two ranges, in tiles, and what divides them is not the category but what gates it.
+	//
+	// A party has to be SEEN: the fog test in the party loop is what earns it a ping at
+	// all, so this range is only a second, tighter opinion on top of sight - the one that
+	// keeps a cue the company can technically see from being read as a neighbour.
 	Range = 12,
+	// A settlement, a camp or a ruin has only to have been FOUND. Once discovered it stays
+	// drawn on a sighted player's screen whether or not the company can currently see it,
+	// so the ear has no business losing it at twelve tiles while the eye keeps it. That is
+	// the whole argument, and it is why one number serves both: the question is never what
+	// kind of thing it is, it is whether sight already answered.
+	//
+	// It costs nothing where the map is busy. The list is sorted nearest-first and then
+	// capped at four, so the extra reach can only ever add something where fewer than four
+	// already stand within Range - the empty frontier, which is precisely where a bearing
+	// towards somewhere worth walking to is worth having. What keeps the map from becoming
+	// a wall of sound is NOT either of these numbers, as the comment here used to claim:
+	// it is MaxPerCategory. Four pings a category is four whether they come from four
+	// tiles away or forty.
+	//
+	// The companion's pan saturates near eight tiles and its pitch near nine, so anything
+	// at twenty says "far, that way" rather than a bearing; only loudness still separates
+	// it from one at twelve. That is the honest limit of a cue, and the reason L exists:
+	// the list speaks the exact distance and the o'clock the pan can no longer carry.
+	DiscoveredRange = 20,
 	// Nearest N of each category. A sonar is for orientation, not for an inventory:
 	// past a handful of simultaneous cues the ear stops separating directions.
 	MaxPerCategory = 4,
@@ -2556,7 +2577,7 @@
 				if (s == null || !s.isAlive() || s.getTile() == null) continue;
 				if (!s.isDiscovered()) continue;
 				local at = this.offset(_originTile, s.getTile(), s);
-				if (at.d > this.Range) continue;
+				if (at.d > this.DiscoveredRange) continue;
 				found.settlement.push(at);
 			}
 		}
@@ -2575,7 +2596,7 @@
 				if (::UnseenBanner.isLandmark(l)) continue;
 				if (!l.isDiscovered()) continue;
 				local at = this.offset(_originTile, l.getTile(), l);
-				if (at.d > this.Range) continue;
+				if (at.d > this.DiscoveredRange) continue;
 				found.location.push(at);
 			}
 		}

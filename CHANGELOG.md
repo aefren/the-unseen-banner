@@ -27,6 +27,14 @@ are the ones `B` lists as locations; the farms and mines hanging off every town
 are not among them, since there are dozens of those and a ping each would bury
 the one orc camp in scenery.
 
+Towns, camps and ruins carry further than parties do. Once a place has been
+found it stays on the map whether or not the company can see it from where it
+happens to be standing, so it keeps pinging out to about twenty tiles, while a
+party — which has to be in sight to ping at all — stops at twelve. In settled
+country you will not notice, because only the nearest four of each kind ever
+sound at once. On an empty frontier it is the difference between silence and a
+bearing towards somewhere worth walking to.
+
 ### The camera goes where you are looking
 
 While the map explorer is on, the camera follows the cursor. Walk it north and
