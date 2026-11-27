@@ -1,7 +1,11 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
+    <!-- WinExe, not Exe: no console window. The companion has nothing to show a
+         sighted onlooker and nothing a blind player can read, and the window it used
+         to open was also the only way to close it. Every Console.WriteLine in the app
+         still works and lands in the log file Diagnostics.cs opens. -->
+    <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

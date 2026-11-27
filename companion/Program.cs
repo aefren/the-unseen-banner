@@ -3,6 +3,10 @@
 const string ModName = "The Unseen Banner";
 const string ModVersion = "1.3";
 
+// Before any other line, because there is no console to print to and everything
+// written before the redirect is written to nowhere.
+Diagnostics.Init(ModVersion);
+
 // TODO: read from a config file once one exists (roadmap 6.0); "en" for now.
 L10n.Init(L10n.DefaultLanguage);
 
@@ -24,10 +28,14 @@ using var bridgeCts = new CancellationTokenSource();
 LogBridge.Watch(logPath, bridgeCts.Token);
 Console.WriteLine($"[LogBridge] Watching {logPath}");
 
-Console.WriteLine("Press Enter to exit.");
-Console.ReadLine();
+// The game is the switch now. Nobody can press Enter in a window that does not
+// exist, and a companion left running after the game closed was the other half of
+// the problem: the next launch started a second one, and two instances tailing the
+// same log said every line twice.
+GameWatch.WaitForGameToClose(bridgeCts.Token);
 
 bridgeCts.Cancel();
 WorldSonar.Shutdown();
 CombatSonar.Shutdown();
 Speech.Shutdown();
+Diagnostics.Shutdown();

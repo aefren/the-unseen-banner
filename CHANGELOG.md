@@ -71,6 +71,16 @@ over the window unfroze it.
 It cannot happen now: a game that has never seen the mouse simply has no
 tooltip to show, and carries on.
 
+### The companion closes with the game, and has no window
+
+Start it whenever you like: it waits for the game to appear, and it closes
+when the game closes. Nothing is left running afterwards, so a second session
+can no longer end up with two copies talking over each other.
+
+It also no longer opens a console window. There was nothing in it worth
+reading, and it was the only way to shut the thing down. What it used to print
+goes to `companion.log`, kept beside the record the uninstaller uses.
+
 ## 1.3
 
 Version 1.3 is about the ground the company crosses. A march is now measured
