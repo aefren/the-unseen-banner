@@ -1300,9 +1300,16 @@
 	// place trades and travels with, not every settlement on the map sorted again.
 	NearCount = 6,
 	// Radius of the party scan, in world units. 400 is the wide sweep the event and
-	// ambition managers use to find nearby parties (event_manager.nut), comfortably
-	// past the player's own vision radius; the isHiddenToPlayer filter below is what
-	// actually enforces sight, so this only needs to be generous.
+	// ambition managers use to find nearby parties (event_manager.nut); the
+	// isHiddenToPlayer filter below is what actually enforces sight, so this only has
+	// to be generous.
+	//
+	// It is NOT past the player's vision, as this comment used to claim:
+	// Const.World.Settings.Vision is 500 before player_party.getVisionRadius()
+	// multiplies it by the assets, the global visibility and the terrain. So this list
+	// can miss a party the company can see. Left at 400 until the B list is audited by
+	// ear - widening it changes what that list says - while the map sonar, which used
+	// to borrow this very constant, now scans by getVisionRadius() instead.
 	ScanRadius = 400.0,
 	function isActive()
 	{
@@ -2561,8 +2568,21 @@
 
 		if (this.Settings.allied.enabled || this.Settings.hostile.enabled)
 		{
-			foreach( e in ::World.getAllEntitiesAtPos(_player.getPos(),
-				::UnseenBanner.WorldSurvey.ScanRadius) )
+			// Scanned around the COMPANY even when the origin is the cursor, and never
+			// around the cursor: a party can only be in the mix if the company can see
+			// it (kindOf's isHiddenToPlayer gate), so a ball centred on a cursor four
+			// hexes out would drop the visible parties standing next to the company -
+			// still well inside Range of the cursor, and still owed a ping. Only the
+			// offsets move to the cursor; the sight that earns them does not.
+			//
+			// The radius is the company's real vision rather than the survey's flat
+			// 400: Const.World.Settings.Vision is 500 before getVisionRadius multiplies
+			// it by the assets, the global visibility and the terrain, so 400 sat BELOW
+			// sight and silenced hostiles the company could see. The old value is kept
+			// as a floor, so this can only ever widen the scan, never narrow it.
+			local radius = ::Math.maxf(_player.getVisionRadius(),
+				::UnseenBanner.WorldSurvey.ScanRadius);
+			foreach( e in ::World.getAllEntitiesAtPos(_player.getPos(), radius) )
 			{
 				local kind = this.kindOf(e, _player);
 				if (kind == null || !this.Settings[kind].enabled) continue;
