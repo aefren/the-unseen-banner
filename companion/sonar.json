@@ -79,7 +79,7 @@
   "worldDistanceFalloffPerTile": 0.08,
   "worldMinimumDistanceGain": 0.25,
   "worldMaximumVoices": 24,
-  "worldElementStaggerMilliseconds": 90,
+  "worldElementStaggerMilliseconds": 250,
   "worldMinimumIntervalMilliseconds": 250,
   "worldMaximumIntervalMilliseconds": 5000,
   "worldSceneTimeoutMilliseconds": 2500,

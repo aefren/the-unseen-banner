@@ -717,7 +717,7 @@ namespace TheUnseenBanner.Companion
             /// <summary>Gap between two elements of the same category. Capped by the
             /// category's own period, so a fast cadence over a crowded map tightens the
             /// spread instead of running past its next beat.</summary>
-            public int WorldElementStaggerMilliseconds { get; set; } = 90;
+            public int WorldElementStaggerMilliseconds { get; set; } = 250;
 
             public int WorldMinimumIntervalMilliseconds { get; set; } = 250;
             public int WorldMaximumIntervalMilliseconds { get; set; } = 5_000;
