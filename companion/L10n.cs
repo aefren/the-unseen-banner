@@ -307,6 +307,10 @@ namespace TheUnseenBanner.Companion
             ["combat.engaged.one"] = "1 enemy around. ({0})",
             ["combat.engaged.entry"] = "{0} at {1} o'clock",
             ["combat.engaged.none"] = "No enemies around.",
+            // Ctrl+B: the allies next to the cursor tile.
+            ["combat.neighbours"] = "{0} allies around. ({1})",
+            ["combat.neighbours.one"] = "1 ally around. ({0})",
+            ["combat.neighbours.none"] = "No allies around.",
             // Active man's usable skills, the numbered action bar (Shift+S).
             ["combat.skills"] = "{0} skills. {1}.",
             ["combat.skills.one"] = "1 skill. {0}.",
@@ -1569,6 +1573,7 @@ namespace TheUnseenBanner.Companion
             ["options.position"] = "Setting {0} of {1}.",
             ["options.closed"] = "Options closed.",
             ["options.row.mode"] = "Battlefield feedback: {0}.",
+            ["options.row.rolls"] = "Hit chance and roll in the combat log: {0}.",
             ["options.row.worldsonar"] = "Map sonar. Press Enter to open.",
             ["options.row.tutorial"] = "Sound tutorial. Press Enter to open.",
             ["options.mode.both"] = "sounds and speech",
@@ -1655,6 +1660,7 @@ namespace TheUnseenBanner.Companion
             ["help.combat.turnorder"] = "Tab reads the turn order for the round, naming each enemy's weapon.",
             ["help.combat.threats"] = "B lists the visible enemies by distance, including each equipped weapon.",
             ["help.combat.adjacent"] = "Shift plus B lists the enemies next to the cursor tile, with their weapons and clock directions.",
+            ["help.combat.neighbours"] = "Control plus B lists the allies next to the cursor tile, with their weapons and clock directions.",
             ["help.combat.skills"] = "Shift plus S reads the active man's skills, with costs and whether each can be used.",
             ["help.combat.hotkeys"] = "The number row and the numpad use skills 1 to 10, as in the unmodded game.",
             ["help.combat.sheet"] = "C or I opens the character sheet.",

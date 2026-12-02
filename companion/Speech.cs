@@ -59,7 +59,7 @@ namespace TheUnseenBanner.Companion
 
         /// <summary>Speak <paramref name="text"/>. When interrupt is true, cut off
         /// whatever is currently being spoken (used for fast cursor navigation).</summary>
-        internal static void Speak(string text, bool interrupt = true)
+        internal static void Speak(string text, bool interrupt = true, bool dedupe = true)
         {
             if (!_ready) return;
             if (string.IsNullOrEmpty(text)) return;
@@ -74,7 +74,7 @@ namespace TheUnseenBanner.Companion
             if (text.Length == 0) return;
 
             double now = Clock.Elapsed.TotalSeconds;
-            if (text == _last && (now - _lastSeconds) < DedupeSeconds) return;
+            if (dedupe && text == _last && (now - _lastSeconds) < DedupeSeconds) return;
             _last = text;
             _lastSeconds = now;
 

@@ -11628,7 +11628,11 @@
 		// Skip the blank spacer lines the log uses between blocks; they carry
 		// no words and would only add dead air to the speech queue.
 		if (typeof _text != "string" || this.strip(_text) == "") return;
-		::UnseenBanner.sendMessage("queue", _text, "combat.log");
+		// valor tells the companion whether to keep the Chance/Rolled suffix
+		// (Ctrl+F1 > hit rolls). The suffix is cut there, where it is already parsed,
+		// rather than here: the rendered line is not ours to re-tokenise.
+		::UnseenBanner.sendMessage("queue", _text, "combat.log",
+			::UnseenBanner.Options.areRollsShown() ? "" : "norolls");
 	}
 	// Whitespace-only check without a regex dependency (plain Squirrel).
 	function strip(_s)
@@ -12182,13 +12186,13 @@
 	Keys = {
 		[30] = "status",   // t
 		[38] = "turnorder", // tab
-		[12] = "enemies"   // b (Shift+b -> engaged)
+		[12] = "enemies"   // b (Shift+b -> engaged, Ctrl+b -> neighbours)
 	},
 	function handles(_code)
 	{
 		return _code in this.Keys;
 	},
-	function onKey(_code, _active, _entities, _shift = false)
+	function onKey(_code, _active, _entities, _shift = false, _ctrl = false)
 	{
 		local what = this.Keys[_code];
 		if (what == "status")
@@ -12199,7 +12203,8 @@
 		else if (what == "turnorder") this.turnOrder(_active);
 		else if (what == "enemies")
 		{
-			if (_shift) this.engaged(_active, _entities);
+			if (_ctrl) this.neighbours(_active, _entities);
+			else if (_shift) this.engaged(_active, _entities);
 			else this.enemies(_active, _entities);
 		}
 	},
@@ -12325,6 +12330,59 @@
 		}
 
 		::UnseenBanner.sendMessage("interrupt", text, "combat.engaged", "" + enemies.len());
+	},
+	// Ctrl+b: the mirror of Shift+b for everyone who is NOT a foe — the brothers
+	// and allied troops hex-adjacent to the cursor tile. Same tile, same clock
+	// bearings, so "who is around here" gets both halves of its answer on one key.
+	// There is no third, neutral group to report: getAllHostilesAsArray returns
+	// every faction not allied with the player, so anything a sighted player would
+	// call neutral is already on Shift+b. The test below is therefore the exact
+	// complement of Shift+b's, which keeps the two keys from ever disagreeing.
+	// It walks the six neighbouring tiles because there is no "all allies" query.
+	// The active man is left out: the cursor is where he is thinking of going, and
+	// he will not be standing beside himself when he gets there. Each line carries
+	// "name\tweapon\tdirection".
+	function neighbours(_active, _entities)
+	{
+		local tile = ::UnseenBanner.TileCursor.getTile(_active);
+		local hostile = {};
+		foreach( e in _entities.getAllHostilesAsArray() )
+		{
+			if (e != null) hostile[e.getID()] <- true;
+		}
+
+		local found = [];
+		for (local d = 0; d < 6; d += 1)
+		{
+			if (!tile.hasNextTile(d)) continue;
+			local next = tile.getNextTile(d);
+			if (!next.IsOccupiedByActor) continue;
+			local e = next.getEntity();
+			// Decorations and cover can sit on a tile too; only actors answer
+			// getID/isAlive (see the tile getEntity note in TileCursor).
+			if (e == null || !::isKindOf(e, "actor")) continue;
+			if (!e.isAlive() || e.getID() == _active.getID()) continue;
+			if (e.getID() in hostile) continue;
+			if (!e.isPlayerControlled() && e.isHiddenToPlayer()) continue;
+
+			found.push(e.getName() + "\t" + ::UnseenBanner.TileCursor.weaponName(e)
+				+ "\t" + d);
+		}
+
+		if (found.len() == 0)
+		{
+			::UnseenBanner.sendMessage("interrupt", "", "combat.neighbours.none");
+			return;
+		}
+
+		local text = "";
+		for (local i = 0; i < found.len(); i += 1)
+		{
+			if (i > 0) text += "\n";
+			text += found[i];
+		}
+
+		::UnseenBanner.sendMessage("interrupt", text, "combat.neighbours", "" + found.len());
 	},
 	// The active man's usable skills — the numbered action bar read aloud
 	// (Shift+s). queryActives() is the exact list, in the exact order, that the number
@@ -15695,7 +15753,7 @@
 		["combat"] = ["cursor", "recenter", "enemies", "allies", "inspect",
 			"inspectlist", "quickequipment", "quickeffects", "skills", "quickstats",
 			"quickbags", "quickarmor", "act", "pickup", "status", "turnorder",
-			"unitturn", "threats", "adjacent",
+			"unitturn", "threats", "adjacent", "neighbours",
 			"hotkeys", "sheet", "endround", "wait"],
 		["combat.sheet"] = ["move", "details", "equip", "switch", "close"],
 		["combat.inspect"] = ["move", "details", "close"],
@@ -15838,7 +15896,11 @@
 		PendingRelease = -1,
 		// "both" | "sonar" | "speech". See isSonarEnabled / areSpokenExtrasEnabled
 		// for what each one actually silences.
-		Mode = "both"
+		Mode = "both",
+		// Whether a combat-log attack line keeps its hit chance and roll
+		// ("(rolls 20, 3)"). On by default, which is what the mod always said; a
+		// player who only wants to know hit or miss turns it off. See CombatLog.
+		ShowRolls = true
 	},
 	// Ctrl+F1, on the same key as the key help it sits beside: F1 alone answers
 	// "what do the keys do here", Ctrl+F1 opens what the mod itself can be told to
@@ -15868,7 +15930,7 @@
 		[48] = -1,
 		[50] = 1
 	},
-	Rows = ["mode", "worldsonar", "tutorial"],
+	Rows = ["mode", "rolls", "worldsonar", "tutorial"],
 	Modes = ["both", "sonar", "speech"],
 	// The map sonar's own screen (roadmap 6.1). A sub-list rather than six more rows
 	// on the front screen: the front screen is what a player opens to change one
@@ -15937,6 +15999,19 @@
 	function areSpokenExtrasEnabled()
 	{
 		return this.m.Mode != "sonar";
+	},
+	function areRollsShown()
+	{
+		return this.m.ShowRolls;
+	},
+	// What a front-screen row currently says, so the row and its value readouts
+	// share one answer: the feedback mode's id, or "on"/"off" for the rolls switch.
+	// The navigation-only rows carry no value.
+	function rowValue(_row)
+	{
+		if (_row == "mode") return this.m.Mode;
+		if (_row == "rolls") return this.m.ShowRolls ? "on" : "off";
+		return "";
 	},
 	// _ctrl is what separates this window from the key help on the shared F1: the
 	// toggle is claimed only while Ctrl is down, so a bare F1 falls through to
@@ -16038,6 +16113,14 @@
 			return;
 		}
 		if (this.m.Screen != "options") return;
+		// A switch has only two values, so Left, Right and Enter all flip it —
+		// the same rule as the map sonar's on/off rows.
+		if (this.Rows[this.m.RowIndex] == "rolls")
+		{
+			this.m.ShowRolls = !this.m.ShowRolls;
+			this.announceValue();
+			return;
+		}
 		if (this.Rows[this.m.RowIndex] != "mode") return;
 
 		local current = this.Modes.find(this.m.Mode);
@@ -16141,6 +16224,13 @@
 				row.id, this.mapValue(row));
 			return;
 		}
+		local row = this.Rows[this.m.RowIndex];
+		if (row == "rolls")
+		{
+			::UnseenBanner.sendMessage("interrupt", "", "options.switch.value",
+				this.rowValue(row));
+			return;
+		}
 		::UnseenBanner.sendMessage("interrupt", "", "options.value", this.m.Mode);
 	},
 	function announce(_opened = false)
@@ -16162,10 +16252,10 @@
 				"" + position + "|" + total + "|" + (_opened ? "1" : "0"));
 			return;
 		}
-		::UnseenBanner.sendMessage("interrupt", "", "options.row",
-			this.Rows[this.m.RowIndex],
+		local row = this.Rows[this.m.RowIndex];
+		::UnseenBanner.sendMessage("interrupt", "", "options.row", row,
 			"" + position + "|" + total + "|" + (_opened ? "1" : "0")
-				+ "|" + this.m.Mode);
+				+ "|" + this.rowValue(row));
 	}
 };
 
@@ -18749,7 +18839,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 								this.m.CharacterScreen);
 						else
 							::UnseenBanner.Readout.onKey(code, active,
-								this.Tactical.Entities, shift);
+								this.Tactical.Entities, shift, ctrl);
 					}
 				}
 				else if (_key.getState() == 0)

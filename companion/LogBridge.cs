@@ -153,7 +153,7 @@ namespace TheUnseenBanner.Companion
                 {
                     "tile.readout" => ComposeTileReadout(
                         valor, texto, detalle, cadaver, comparacion, suelo, arma),
-                    "combat.log" => ComposeCombatLog(texto),
+                    "combat.log" => ComposeCombatLog(texto, valor),
                     "combat.move.unit" => ComposeUnitMove(texto, valor, detalle),
                     "combat.skill.selected" => ComposeSkillSelected(texto, valor, detalle),
                     "combat.move" => ComposeMove(valor),
@@ -162,6 +162,7 @@ namespace TheUnseenBanner.Companion
                     "combat.turnorder" => ComposeTurnOrder(texto),
                     "combat.enemies" => ComposeEnemies(texto, valor),
                     "combat.engaged" => ComposeEngaged(texto, valor),
+                    "combat.neighbours" => ComposeNeighbours(texto, valor),
                     "combat.skills" => ComposeSkills(texto, valor),
                     "combat.inspect" => ComposeInspect(texto, valor, detalle, cadaver, arma),
                     "combat.inspect.menu.screen" => L10n.F(categoria,
@@ -357,6 +358,7 @@ namespace TheUnseenBanner.Companion
                     // Adjusting a setting speaks the value alone: the label was
                     // already said when the row took focus.
                     "options.value" => L10n.T("options.mode." + valor),
+                    "options.switch.value" => L10n.T("options.map.state." + valor),
                     "options.map" => ComposeOptionsMapRow(valor, detalle),
                     // Changing a map-sonar setting speaks the new value alone, for the
                     // same reason the battlefield row does: the label was said when the
@@ -379,7 +381,12 @@ namespace TheUnseenBanner.Companion
                 if (hermano.Length > 0 &&
                     !categoria.StartsWith("world.market.", StringComparison.Ordinal))
                     spoken = L10n.F("combat.sheet.brother", hermano, spoken);
-                Speech.Speak(spoken, interrupt: canal == "interrupt");
+                // With the rolls cut off, two identical lines in a row are two real
+                // events (the three strikes of a Hail that all miss): the numbers
+                // were all that told them apart, so they must not be collapsed by
+                // the speech layer's de-duplication.
+                bool dedupe = !(categoria == "combat.log" && valor == "norolls");
+                Speech.Speak(spoken, interrupt: canal == "interrupt", dedupe: dedupe);
             }
             catch (Exception e)
             {
@@ -1313,9 +1320,14 @@ namespace TheUnseenBanner.Companion
             bool opened = p.Length > 2 && p[2] == "1";
             string mode = p.Length > 3 ? p[3] : "both";
 
-            string body = row == "mode"
-                ? L10n.F("options.row.mode", L10n.T("options.mode." + mode))
-                : L10n.T("options.row." + row);
+            // p[3] is the row's current value: a mode id on the mode row, "on"/"off"
+            // on a switch row, empty on the rows that only open a sub-screen.
+            string body = row switch
+            {
+                "mode" => L10n.F("options.row.mode", L10n.T("options.mode." + mode)),
+                "rolls" => L10n.F("options.row.rolls", L10n.T("options.map.state." + mode)),
+                _ => L10n.T("options.row." + row)
+            };
             string result = body + " " + L10n.F("options.position", index, total);
             return opened ? L10n.F("options.screen", total, result) : result;
         }
@@ -1824,11 +1836,15 @@ namespace TheUnseenBanner.Companion
         }
 
         /// <summary>Shorten only the vanilla hit-roll suffix while preserving the
-        /// already-rendered combat sentence. Unrecognized lines pass through unchanged.</summary>
-        private static string ComposeCombatLog(string text)
+        /// already-rendered combat sentence. Unrecognized lines pass through unchanged.
+        /// valor "norolls" (the player turned the rolls off in Ctrl+F1) drops the
+        /// suffix altogether, leaving the hit-or-miss sentence on its own.</summary>
+        private static string ComposeCombatLog(string text, string valor)
         {
             Match match = CombatRollSuffix.Match(text);
             if (!match.Success) return text;
+
+            if (valor == "norolls") return text[..match.Index].TrimEnd();
 
             return text[..match.Index] + " " + L10n.F("combat.log.rolls",
                 match.Groups[1].Value, match.Groups[2].Value);
@@ -3281,6 +3297,36 @@ namespace TheUnseenBanner.Companion
             return countText == "1"
                 ? L10n.F("combat.engaged.one", list)
                 : L10n.F("combat.engaged", countText, list);
+        }
+
+        /// <summary>Compose the Ctrl+B readout: the brothers and allied troops
+        /// hex-adjacent to the cursor tile, the counterpart of Shift+B. text is
+        /// newline-separated "name\tweapon\tdirection" rows; valor is the count.</summary>
+        private static string ComposeNeighbours(string text, string countText)
+        {
+            var entries = new System.Collections.Generic.List<string>();
+            foreach (string line in text.Split('\n'))
+            {
+                if (line.Length == 0) continue;
+                string[] fields = line.Split('\t');
+                string name = EnemyWithWeapon(fields[0], fields.Length > 1 ? fields[1] : "");
+
+                if (fields.Length > 2
+                    && int.TryParse(fields[2], out int dir)
+                    && dir >= 0
+                    && dir < ClockHours.Length)
+                {
+                    entries.Add(L10n.F("combat.engaged.entry", name, ClockHours[dir]));
+                }
+                else entries.Add(name);
+            }
+
+            if (entries.Count == 0) return L10n.T("combat.neighbours.none");
+
+            string list = string.Join(", ", entries);
+            return countText == "1"
+                ? L10n.F("combat.neighbours.one", list)
+                : L10n.F("combat.neighbours", countText, list);
         }
 
         /// <summary>Compose the active man's skills readout (Shift+S): the numbered
