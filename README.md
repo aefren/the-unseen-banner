@@ -295,7 +295,7 @@ accident.
 | C / I | Company management and character screen (see below) |
 | P | The Retinue: seats, followers, requirements; Enter hires, replaces or upgrades the cart |
 | O | The obituary: the fallen, with days served, battles, kills and cause of death |
-| R | Factions and relations: renown, moral reputation and every known faction |
+| R | Factions and relations, in sections: noble houses, settlements and, when the campaign has them, city states (Page Down/Page Up switch). The first section opens with your renown, figure included, and moral reputation. A house row says its relation and what it rules; a settlement row names the house that rules it before its own relation. V opens the focused faction's details — motto, description, members with their titles, the places a house rules, who rules a settlement, and the recent reasons the relation changed — and V again goes back. R or Escape closes |
 | 1 / 2 / 3 | Game speed (native; the change is now announced) |
 | Space | Pause / unpause (native; announced) |
 

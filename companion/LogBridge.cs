@@ -330,6 +330,10 @@ namespace TheUnseenBanner.Companion
                     "world.upkeep.warning" => ComposeUpkeepWarning(valor, detalle),
                     "world.discovery.summary" => ComposeDiscoverySummary(valor),
                     "world.obituary.entry" => ComposeObituaryEntry(texto, detalle),
+                    "world.relations.section" => ComposeRelationsSection(valor, detalle),
+                    "world.relations.house" => ComposeRelationsHouse(texto, valor, detalle),
+                    "world.relations.settlement" => ComposeRelationsSettlement(texto, valor, detalle),
+                    "world.relations.detail.member" => ComposeRelationsMember(texto, valor, detalle),
                     "world.retinue.slot.follower" => ComposeRetinueSlot(texto, valor, detalle),
                     "world.retinue.hire.follower" => ComposeRetinueFollower(texto, valor, detalle),
                     "world.move.step" => ComposeMoveStep(texto, valor, detalle),
@@ -3034,6 +3038,77 @@ namespace TheUnseenBanner.Companion
 
             return L10n.F("world.obituary.entry",
                 name, daysText, battlesText, killsText, demiseText);
+        }
+
+        /// <summary>Header of one section of the Factions &amp; Relations screen.
+        /// <paramref name="kind"/> is houses, settlements, citystates or others;
+        /// <paramref name="detail"/> packs "count|position|sections". The first
+        /// section opens the screen, so only its header names it and the keys.</summary>
+        private static string ComposeRelationsSection(string kind, string detail)
+        {
+            string[] p = detail.Split('|');
+            int At(int i) => i < p.Length && int.TryParse(p[i], out int n) ? n : 0;
+            int count = At(0), position = At(1), total = At(2);
+
+            string countText = count == 1
+                ? L10n.T("world.relations.section." + kind + ".one")
+                : L10n.F("world.relations.section." + kind, count);
+            string positionText = L10n.F("world.relations.section.position", position, total);
+            return position == 1
+                ? L10n.F("world.relations.screen", countText, positionText)
+                : L10n.F("world.relations.section", countText, positionText);
+        }
+
+        /// <summary>One noble house: relation word, its 0-100 figure, and what it
+        /// rules. <paramref name="detail"/> packs "figure|strongholds|towns".</summary>
+        private static string ComposeRelationsHouse(string name, string relation, string detail)
+        {
+            string[] p = detail.Split('|');
+            string figure = p.Length > 0 ? p[0] : "";
+            int At(int i) => i < p.Length && int.TryParse(p[i], out int n) ? n : 0;
+            int strongholds = At(1), towns = At(2);
+
+            string? strongholdText = strongholds == 0 ? null : strongholds == 1
+                ? L10n.T("world.relations.holding.strongholds.one")
+                : L10n.F("world.relations.holding.strongholds", strongholds);
+            string? townText = towns == 0 ? null : towns == 1
+                ? L10n.T("world.relations.holding.towns.one")
+                : L10n.F("world.relations.holding.towns", towns);
+            string? holding = strongholdText != null && townText != null
+                ? L10n.F("world.relations.holding.both", strongholdText, townText)
+                : strongholdText ?? townText;
+
+            return holding == null
+                ? L10n.F("world.relations.house.none", name, relation, figure)
+                : L10n.F("world.relations.house", name, relation, figure, holding);
+        }
+
+        /// <summary>One village or town: its name, the house that rules it, and its
+        /// people's relation. <paramref name="detail"/> packs "figure|house"; a town
+        /// with no ruler leaves the house empty.</summary>
+        private static string ComposeRelationsSettlement(string name, string relation, string detail)
+        {
+            int bar = detail.IndexOf('|');
+            string figure = bar < 0 ? detail : detail.Substring(0, bar);
+            string house = bar < 0 ? "" : detail.Substring(bar + 1);
+            return house.Length > 0
+                ? L10n.F("world.relations.settlement", name, relation, figure, house)
+                : L10n.F("world.relations.settlement.unruled", name, relation, figure);
+        }
+
+        /// <summary>One portrait of a faction, as its hover tooltip reads: the name,
+        /// each place the character is lord of, then any titles. Both lists arrive
+        /// one entry per line.</summary>
+        private static string ComposeRelationsMember(string name, string holds, string titles)
+        {
+            var extra = new List<string>();
+            foreach (string place in holds.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                extra.Add(L10n.F("world.relations.detail.lord_of", place.Trim()));
+            foreach (string title in titles.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                extra.Add(title.Trim());
+            return extra.Count == 0
+                ? L10n.F("world.relations.detail.member", name)
+                : L10n.F("world.relations.detail.member.more", name, string.Join(", ", extra));
         }
 
         /// <summary>Compose one occupied seat on the P/Retinue main screen.

@@ -9428,25 +9428,48 @@
 	}
 };
 
-// Factions & Relations screen (phase 5.2). Vanilla lays this out as a faction
-// list on the left and a selected-faction details panel on the right. Flatten
-// that two-pane mouse UI into a single semantic list: screen header, company
-// renown/reputation, then each faction's relation, motto, description and the
-// named characters whose portraits vanilla exposes through hover tooltips.
+// Factions & Relations screen (phase 5.2, regrouped dec 2026). Vanilla lays this
+// out as one faction list sorted by type, with a details panel beside it. Read
+// flat, that was every faction's motto, description and members one after the
+// other: three noble houses and twenty-odd villages made a very long walk, and
+// nothing in it said which house a village belongs to (user report, dec 2026).
 //
-// As with the verified obituary, Up/Down/Home/End act on keydown for immediate
-// response and controlled hold-to-repeat; R and Escape remain native close keys.
+// So the walk is split into sections the way F2 and B already are (Page Up/Down):
+// noble houses, settlements, and the southern city states when the campaign has
+// them. Each row is one faction and its relation; what vanilla keeps in the side
+// panel or behind a hover (motto, description, members and their titles, the
+// places a house rules, the recent reasons a relation moved) waits behind V.
+//
+// The owner of a settlement is read from settlement.getOwner(), the same source as
+// the B list and the map banner, when the screen opens: a noble war can hand a town
+// to another house. Strongholds have no faction of their own (faction_manager's
+// createSettlements skips them), so they only appear under their house. The two
+// relations do differ in practice: a village's gate answers to its people, a
+// stronghold's to its house (settlement.isEnterable).
+//
+// Every key acts on keydown, like the obituary; R and Escape remain native close
+// keys, so V and not Escape backs out of a faction's details.
 ::UnseenBanner.WorldRelations <- {
 	m = {
+		Sections = null,
+		SectionIndex = 0,
 		Items = null,
 		ItemIndex = 0,
-		Active = false
+		// Non-null while a faction's details are open: { items, index }.
+		Detail = null,
+		Active = false,
+		// V while it is held down. V toggles, so it fires once per press: KeyGate's
+		// hold-to-repeat would close the details a moment after opening them.
+		Held = {}
 	},
 	Keys = {
 		[49] = "up",
 		[51] = "down",
 		[45] = "home",
-		[44] = "end"
+		[44] = "end",
+		[46] = "prev", // Page Up
+		[47] = "next", // Page Down
+		[32] = "details" // v
 	},
 	function isActive()
 	{
@@ -9458,8 +9481,11 @@
 	},
 	function reset()
 	{
+		this.m.Sections = null;
+		this.m.SectionIndex = 0;
 		this.m.Items = null;
 		this.m.ItemIndex = 0;
+		this.m.Detail = null;
 		this.m.Active = false;
 	},
 	function releaseKeys()
@@ -9468,10 +9494,196 @@
 		{
 			::UnseenBanner.KeyGate.release(code);
 		}
+		this.m.Held = {};
 	},
-	function item(_cat, _texto = "", _valor = "", _detalle = "")
+	// Movement repeats while held, at KeyGate's cadence; the V toggle does not.
+	function shouldFire(_code, _now)
 	{
-		return { cat = _cat, texto = _texto, valor = _valor, detalle = _detalle };
+		if (this.Keys[_code] != "details") return ::UnseenBanner.KeyGate.shouldFire(_code, _now);
+		if (_code in this.m.Held) return false;
+		this.m.Held[_code] <- true;
+		return true;
+	},
+	function release(_code)
+	{
+		::UnseenBanner.KeyGate.release(_code);
+		if (_code in this.m.Held) delete this.m.Held[_code];
+	},
+	function item(_cat, _texto = "", _valor = "", _detalle = "", _details = null)
+	{
+		return { cat = _cat, texto = _texto, valor = _valor, detalle = _detalle,
+			details = _details };
+	},
+	// The 0-100 figure, rounded the way convertFactionsToUIData rounds the one that
+	// sizes vanilla's own bar.
+	function relationNum(_f)
+	{
+		return "" + ::Math.round(_f.getPlayerRelation());
+	},
+	// getOwner hands back a WeakTableRef, which stays non-null after the faction it
+	// points at is gone; isNull is the real test, and indexing a dead one throws.
+	function ownerOf(_settlement)
+	{
+		if (_settlement == null) return null;
+		local owner = _settlement.getOwner();
+		if (owner == null || owner.isNull()) return null;
+		return owner;
+	},
+	// A settlement faction stands for exactly one town in vanilla; read as a list
+	// anyway, so a faction holding anything else cannot break the screen.
+	function firstSettlement(_f)
+	{
+		foreach( s in _f.getSettlements() )
+		{
+			if (s != null && ::isKindOf(s, "settlement")) return s;
+		}
+		return null;
+	},
+	function byName(_a, _b)
+	{
+		local a = _a.getName();
+		local b = _b.getName();
+		return a < b ? -1 : (a > b ? 1 : 0);
+	},
+	function textRows(_f, _rows)
+	{
+		local motto = _f.getMotto();
+		if (motto != null && motto != "")
+			_rows.push(this.item("world.relations.detail.motto", motto));
+		local description = _f.getDescription();
+		if (description != null && description != "")
+			_rows.push(this.item("world.relations.detail.description", description));
+	},
+	// One row per portrait in vanilla's details panel, saying what its hover tooltip
+	// says (tooltip_events, CharacterNameAndTitles): the name, the places a lord
+	// holds, then any titles. Only the names cross the bridge, one per line; the
+	// companion owns the "Lord of" wording.
+	function memberRows(_f)
+	{
+		local rows = [];
+		local members = _f.getRoster().getAll();
+		if (members == null) return rows;
+		foreach( member in members )
+		{
+			if (member == null) continue;
+			local holds = "";
+			if ("getProperties" in member)
+			{
+				foreach( id in member.getProperties() )
+				{
+					local place = ::World.getEntityByID(id);
+					if (place == null) continue;
+					if (holds != "") holds += "\n";
+					holds += place.getName();
+				}
+			}
+			local titles = "";
+			if ("getTitles" in member)
+			{
+				foreach( t in member.getTitles() )
+				{
+					if (t == null || t == "") continue;
+					if (titles != "") titles += "\n";
+					titles += t;
+				}
+			}
+			rows.push(this.item("world.relations.detail.member", member.getName(), holds, titles));
+		}
+		return rows;
+	},
+	// The hover tooltip of vanilla's relation bar: the last six reasons the relation
+	// moved (faction.addPlayerRelationEx keeps them newest first), each marked as a
+	// gain or a loss. Said even when empty, so its absence is not mistaken for a
+	// missing row.
+	function changeRows(_f)
+	{
+		local rows = [];
+		local changes = _f.getPlayerRelationChanges();
+		if (changes != null)
+		{
+			foreach( c in changes )
+			{
+				if (c == null || c.Text == null || c.Text == "") continue;
+				rows.push(this.item(c.Positive
+					? "world.relations.detail.change.positive"
+					: "world.relations.detail.change.negative", c.Text));
+			}
+		}
+		if (rows.len() == 0) rows.push(this.item("world.relations.detail.changes.none"));
+		return rows;
+	},
+	function details(_name, _rows)
+	{
+		local list = [ this.item("world.relations.detail.screen", _name, "" + _rows.len()) ];
+		list.extend(_rows);
+		return list;
+	},
+	// A house rules its strongholds and every town given to it with the owner flag
+	// (faction.addSettlement), so its own settlement list is the whole holding. Each
+	// town is said with its people's relation, the one that opens its gate.
+	function houseRow(_f)
+	{
+		local strongholds = [];
+		local towns = [];
+		foreach( s in _f.getSettlements() )
+		{
+			if (s == null || !::isKindOf(s, "settlement")) continue;
+			if (s.isMilitary()) strongholds.push(s);
+			else towns.push(s);
+		}
+		strongholds.sort(this.byName);
+		towns.sort(this.byName);
+
+		local rows = [];
+		this.textRows(_f, rows);
+		rows.extend(this.memberRows(_f));
+		foreach( s in strongholds )
+			rows.push(this.item("world.relations.detail.stronghold", s.getName()));
+		foreach( s in towns )
+		{
+			local people = s.getFactionOfType(::Const.FactionType.Settlement);
+			if (people == null)
+				rows.push(this.item("world.relations.detail.town", s.getName()));
+			else
+				rows.push(this.item("world.relations.detail.town.people", s.getName(),
+					people.getPlayerRelationAsText(), this.relationNum(people)));
+		}
+		rows.extend(this.changeRows(_f));
+
+		return this.item("world.relations.house", _f.getName(), _f.getPlayerRelationAsText(),
+			this.relationNum(_f) + "|" + strongholds.len() + "|" + towns.len(),
+			this.details(_f.getName(), rows));
+	},
+	function settlementRow(_f)
+	{
+		local owner = this.ownerOf(this.firstSettlement(_f));
+		local ownerName = owner != null ? owner.getName() : "";
+
+		local rows = [];
+		this.textRows(_f, rows);
+		if (owner != null)
+			rows.push(this.item("world.relations.detail.ruler", ownerName,
+				owner.getPlayerRelationAsText(), this.relationNum(owner)));
+		rows.extend(this.memberRows(_f));
+		rows.extend(this.changeRows(_f));
+
+		local row = this.item("world.relations.settlement", _f.getName(),
+			_f.getPlayerRelationAsText(), this.relationNum(_f) + "|" + ownerName,
+			this.details(_f.getName(), rows));
+		row.owner <- ownerName;
+		row.name <- _f.getName();
+		return row;
+	},
+	// City states rule themselves, and any faction type a future patch might show
+	// here is read the same plain way.
+	function plainRow(_f)
+	{
+		local rows = [];
+		this.textRows(_f, rows);
+		rows.extend(this.memberRows(_f));
+		rows.extend(this.changeRows(_f));
+		return this.item("world.relations.faction", _f.getName(), _f.getPlayerRelationAsText(),
+			this.relationNum(_f), this.details(_f.getName(), rows));
 	},
 	function open(_screen)
 	{
@@ -9479,74 +9691,158 @@
 		this.releaseKeys();
 		if (_screen == null) return;
 
-		// convertFactionsToUIData is the screen's own show() payload: it already
-		// filters hidden/undiscovered factions, sorts them exactly as vanilla and
-		// resolves every game-owned label through the active localization.
+		// The screen's own show() payload decides which factions exist for the player
+		// (hidden, undiscovered and landless ones are filtered there) and in which
+		// order; only their IDs are taken from it, the rest is read live.
 		local data = _screen.convertFactionsToUIData();
 		if (data == null) return;
-		local factions = data.Factions;
-		local count = factions != null ? factions.len() : 0;
-		local items = [];
-		local header = count == 0
-			? "world.relations.screen.empty"
-			: (count == 1 ? "world.relations.screen.one" : "world.relations.screen");
-		items.push(this.item(header, "", "" + count));
-		items.push(this.item("world.relations.renown", data.BusinessReputation));
-		items.push(this.item("world.relations.reputation", data.MoralReputation));
 
-		if (factions != null)
+		local houses = [];
+		local settlements = [];
+		local cityStates = [];
+		local others = [];
+		if (data.Factions != null)
 		{
-			foreach( f in factions )
+			foreach( entry in data.Factions )
 			{
+				if (entry == null) continue;
+				local f = ::World.FactionManager.getFaction(entry.ID);
 				if (f == null) continue;
-				items.push(this.item("world.relations.faction", f.Name, f.Relation, "" + f.RelationNum));
-
-				if (f.Motto != null && f.Motto != "")
-					items.push(this.item("world.relations.motto", f.Motto, f.Name));
-				if (f.Description != null && f.Description != "")
-					items.push(this.item("world.relations.description", f.Description, f.Name));
-
-				// The detail pane shows one portrait per member of this same faction
-				// roster; their names are otherwise available only by mouse hover.
-				local source = ::World.FactionManager.getFaction(f.ID);
-				if (source == null) continue;
-				local members = source.getRoster().getAll();
-				if (members == null) continue;
-				foreach( member in members )
+				// One faction that cannot be read must not leave the whole screen mute.
+				try
 				{
-					if (member == null) continue;
-					items.push(this.item("world.relations.member", member.getName(), f.Name));
+					local type = f.getType();
+					if (type == ::Const.FactionType.NobleHouse) houses.push(this.houseRow(f));
+					else if (type == ::Const.FactionType.Settlement) settlements.push(this.settlementRow(f));
+					else if (type == ::Const.FactionType.OrientalCityState) cityStates.push(this.plainRow(f));
+					else others.push(this.plainRow(f));
+				}
+				catch (error)
+				{
+					::logError("UnseenBanner: could not read faction " + entry.ID + ": " + error);
 				}
 			}
 		}
 
-		this.m.Items = items;
-		this.m.ItemIndex = 0;
+		// Grouped by the house that rules them, alphabetical inside each house; towns
+		// without a ruler go last. Every row names its house anyway, so the order is
+		// a convenience and not the only way to tell.
+		settlements.sort(function( _a, _b )
+		{
+			if (_a.owner != _b.owner)
+			{
+				if (_a.owner == "") return 1;
+				if (_b.owner == "") return -1;
+				return _a.owner < _b.owner ? -1 : 1;
+			}
+			return _a.name < _b.name ? -1 : (_a.name > _b.name ? 1 : 0);
+		});
+
+		local groups = [];
+		if (houses.len() != 0) groups.push({ id = "houses", rows = houses });
+		if (settlements.len() != 0) groups.push({ id = "settlements", rows = settlements });
+		if (cityStates.len() != 0) groups.push({ id = "citystates", rows = cityStates });
+		if (others.len() != 0) groups.push({ id = "others", rows = others });
+
+		// The company's standing heads the first section: the renown figure is the one
+		// vanilla shows on hover of its icon, the moral reputation has only its word.
+		local renown = this.item("world.relations.renown", data.BusinessReputation,
+			"" + ::World.Assets.getBusinessReputation());
+		local reputation = this.item("world.relations.reputation", data.MoralReputation);
+
+		this.m.Sections = [];
+		foreach( i, g in groups )
+		{
+			local items = [ this.item("world.relations.section", "", g.id,
+				g.rows.len() + "|" + (i + 1) + "|" + groups.len()) ];
+			if (i == 0)
+			{
+				items.push(renown);
+				items.push(reputation);
+			}
+			items.extend(g.rows);
+			this.m.Sections.push({ items = items, index = 0 });
+		}
+		if (this.m.Sections.len() == 0)
+			this.m.Sections.push({ items = [ this.item("world.relations.screen.empty"),
+				renown, reputation ], index = 0 });
+
 		this.m.Active = true;
-		this.announceItem();
+		this.activateSection(0);
 	},
 	function close()
 	{
 		this.releaseKeys();
 		this.reset();
 	},
+	function activateSection(_index)
+	{
+		local old = this.m.Sections[this.m.SectionIndex];
+		if (this.m.Items != null) old.index = this.m.ItemIndex;
+		if (_index < 0) _index = 0;
+		if (_index >= this.m.Sections.len()) _index = this.m.Sections.len() - 1;
+		this.m.SectionIndex = _index;
+		local section = this.m.Sections[_index];
+		this.m.Items = section.items;
+		this.m.ItemIndex = section.index;
+		this.announceItem();
+	},
+	function toggleDetails()
+	{
+		if (this.m.Detail != null)
+		{
+			// Back on the faction the details belonged to, said again so the player
+			// hears where the list resumes.
+			this.m.Detail = null;
+			this.announceItem();
+			return;
+		}
+		local it = this.m.Items[this.m.ItemIndex];
+		if (it.details == null)
+		{
+			::UnseenBanner.sendMessage("interrupt", "", "world.relations.detail.none");
+			return;
+		}
+		this.m.Detail = { items = it.details, index = 0 };
+		this.announceItem();
+	},
 	function onKey(_code)
 	{
-		if (!this.m.Active || this.m.Items == null || this.m.Items.len() == 0) return;
+		if (!this.m.Active || this.m.Sections == null || this.m.Items == null) return;
 		local what = this.Keys[_code];
-		if (what == "up") this.m.ItemIndex -= 1;
-		else if (what == "down") this.m.ItemIndex += 1;
-		else if (what == "home") this.m.ItemIndex = 0;
-		else this.m.ItemIndex = this.m.Items.len() - 1;
+		if (what == "details")
+		{
+			this.toggleDetails();
+			return;
+		}
+		if (what == "prev" || what == "next")
+		{
+			// Changing section leaves the open details behind; the faction row they
+			// came from keeps its place for when the player pages back.
+			this.m.Detail = null;
+			this.activateSection(this.m.SectionIndex + (what == "next" ? 1 : -1));
+			return;
+		}
 
-		if (this.m.ItemIndex < 0) this.m.ItemIndex = 0;
-		if (this.m.ItemIndex >= this.m.Items.len()) this.m.ItemIndex = this.m.Items.len() - 1;
+		local list = this.m.Detail != null ? this.m.Detail.items : this.m.Items;
+		local index = this.m.Detail != null ? this.m.Detail.index : this.m.ItemIndex;
+		if (what == "up") index -= 1;
+		else if (what == "down") index += 1;
+		else if (what == "home") index = 0;
+		else index = list.len() - 1;
+		if (index < 0) index = 0;
+		if (index >= list.len()) index = list.len() - 1;
+
+		if (this.m.Detail != null) this.m.Detail.index = index;
+		else this.m.ItemIndex = index;
 		this.announceItem();
 	},
 	function announceItem()
 	{
-		if (this.m.Items == null || this.m.Items.len() == 0) return;
-		local it = this.m.Items[this.m.ItemIndex];
+		local list = this.m.Detail != null ? this.m.Detail.items : this.m.Items;
+		local index = this.m.Detail != null ? this.m.Detail.index : this.m.ItemIndex;
+		if (list == null || list.len() == 0) return;
+		local it = list[index];
 		::UnseenBanner.sendMessage("interrupt", it.texto, it.cat, it.valor, it.detalle);
 	}
 };
@@ -15424,6 +15720,7 @@
 		["world.travel"] = ["move", "details", "sail", "back"],
 		["world.training"] = ["move", "lessons", "pay", "details", "back"],
 		["world.retinue"] = ["move", "activate", "back"],
+		["world.relations"] = ["move", "sections", "details", "close"],
 		["world.list"] = ["move", "close"],
 		["world.event"] = ["move", "activate", "hotkeys"],
 		["world.encounter"] = ["move", "activate", "retreat"],
@@ -15941,8 +16238,9 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		return "world.encounter";
 	if (_state.m.CampfireScreen != null && _state.m.CampfireScreen.isVisible())
 		return "world.retinue";
-	if ((_state.m.ObituaryScreen != null && _state.m.ObituaryScreen.isVisible())
-		|| (_state.m.RelationsScreen != null && _state.m.RelationsScreen.isVisible()))
+	if (_state.m.RelationsScreen != null && _state.m.RelationsScreen.isVisible())
+		return "world.relations";
+	if (_state.m.ObituaryScreen != null && _state.m.ObituaryScreen.isVisible())
 		return "world.list";
 	if (_state.m.WorldTownScreen != null && _state.m.WorldTownScreen.isVisible())
 	{
@@ -17312,14 +17610,14 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		{
 			if (_key.getState() == 1)
 			{
-				if (::UnseenBanner.KeyGate.shouldFire(code, this.Time.getRealTimeF()))
+				if (::UnseenBanner.WorldRelations.shouldFire(code, this.Time.getRealTimeF()))
 				{
 					::UnseenBanner.WorldRelations.onKey(code);
 				}
 			}
 			else if (_key.getState() == 0)
 			{
-				::UnseenBanner.KeyGate.release(code);
+				::UnseenBanner.WorldRelations.release(code);
 			}
 			return true;
 		}

@@ -1326,17 +1326,59 @@ namespace TheUnseenBanner.Companion
             ["world.finish.body"] = "{0}",
             ["world.finish.score"] = "Final score: {0}.",
             ["world.finish.button"] = "{0}, button {1} of {2}.",
-            // Factions & Relations (phase 5.2, R). The left faction list and right
-            // details pane are flattened into a single keyboard-navigable list.
-            ["world.relations.screen.empty"] = "Factions and relations. No known factions. Use Up and Down to review renown and reputation; Home and End jump to the beginning and end. Press R or Escape to close.",
-            ["world.relations.screen.one"] = "Factions and relations. 1 known faction. Use Up and Down to review; Home and End jump to the beginning and end. Press R or Escape to close.",
-            ["world.relations.screen"] = "Factions and relations. {1} known factions. Use Up and Down to review; Home and End jump to the beginning and end. Press R or Escape to close.",
-            ["world.relations.renown"] = "Renown: {0}.",
+            // Factions & Relations (phase 5.2, R). One section per kind of faction
+            // (Page Up/Down), one row per faction, and what vanilla keeps in its
+            // side panel or behind a hover waits behind V.
+            ["world.relations.screen.empty"] = "Factions and relations. No known factions. Use Up and Down to review renown and reputation. Press R or Escape to close.",
+            // The first section's header opens the screen, so it carries the
+            // controls; {0} is the section's count, {1} its position.
+            ["world.relations.screen"] = "Factions and relations. {0}. {1} Use Up and Down to review; Page Up and Page Down change section; V reads the details of a faction and V again goes back. Press R or Escape to close.",
+            ["world.relations.section"] = "{0}. {1}",
+            ["world.relations.section.position"] = "Section {0} of {1}.",
+            ["world.relations.section.houses"] = "{0} noble houses",
+            ["world.relations.section.houses.one"] = "1 noble house",
+            ["world.relations.section.settlements"] = "{0} settlements",
+            ["world.relations.section.settlements.one"] = "1 settlement",
+            ["world.relations.section.citystates"] = "{0} city states",
+            ["world.relations.section.citystates.one"] = "1 city state",
+            ["world.relations.section.others"] = "{0} other factions",
+            ["world.relations.section.others.one"] = "1 other faction",
+            // The figure is the one vanilla shows on hover of the renown icon. Moral
+            // reputation has only its word in the game, so it has only its word here.
+            ["world.relations.renown"] = "Renown: {0}, {1}.",
             ["world.relations.reputation"] = "Reputation: {0}.",
-            ["world.relations.faction"] = "{0}. Relations: {1}, {2} out of 100.",
-            ["world.relations.motto"] = "{1} motto: {0}.",
-            ["world.relations.description"] = "{1}: {0}",
-            ["world.relations.member"] = "Member of {1}: {0}.",
+            // A noble house: relation, then what it rules. {3} is the holding.
+            ["world.relations.house"] = "{0}. {1}, {2} out of 100. Rules {3}.",
+            ["world.relations.house.none"] = "{0}. {1}, {2} out of 100.",
+            ["world.relations.holding.strongholds"] = "{0} strongholds",
+            ["world.relations.holding.strongholds.one"] = "1 stronghold",
+            ["world.relations.holding.towns"] = "{0} settlements",
+            ["world.relations.holding.towns.one"] = "1 settlement",
+            ["world.relations.holding.both"] = "{0} and {1}",
+            // A village or town: whose it is comes right after its name, because
+            // that is what vanilla only paints as a banner on the map. The relation
+            // is its people's, the one that opens its gate.
+            ["world.relations.settlement"] = "{0}, {3}. {1}, {2} out of 100.",
+            ["world.relations.settlement.unruled"] = "{0}. {1}, {2} out of 100.",
+            ["world.relations.faction"] = "{0}. {1}, {2} out of 100.",
+            // The V details of one faction.
+            ["world.relations.detail.screen"] = "{0}, {1} details. Use Up and Down to review; V goes back.",
+            ["world.relations.detail.none"] = "No details on this row.",
+            ["world.relations.detail.motto"] = "Motto: {0}",
+            ["world.relations.detail.description"] = "{0}",
+            ["world.relations.detail.member"] = "Member: {0}.",
+            ["world.relations.detail.member.more"] = "Member: {0}, {1}.",
+            // Vanilla's portrait tooltip names each place a lord holds this way.
+            ["world.relations.detail.lord_of"] = "Lord of {0}",
+            ["world.relations.detail.stronghold"] = "Stronghold: {0}. Its gate answers to the house.",
+            ["world.relations.detail.town"] = "Settlement: {0}.",
+            ["world.relations.detail.town.people"] = "Settlement: {0}. Its people: {1}, {2} out of 100.",
+            ["world.relations.detail.ruler"] = "Ruled by {0}: {1}, {2} out of 100.",
+            // Vanilla's relation-bar tooltip, newest first, each marked as a gain or
+            // a loss by an icon.
+            ["world.relations.detail.change.positive"] = "Relations rose: {0}.",
+            ["world.relations.detail.change.negative"] = "Relations fell: {0}.",
+            ["world.relations.detail.changes.none"] = "No recent changes in relations.",
             // Retinue (phase 5.2, P). The scenic camp, its follower seats and the
             // two-pane hire view become synchronized semantic keyboard lists.
             ["world.retinue.screen"] = "Retinue. Use Up and Down to review; Home and End jump to the beginning and end; Enter chooses. Press P or Escape to go back.",
@@ -1734,6 +1776,10 @@ namespace TheUnseenBanner.Companion
             ["help.world.retinue.back"] = "P or Escape goes back.",
             ["help.world.list.move"] = "Up, Down, Home and End walk the list.",
             ["help.world.list.close"] = "Escape closes the screen.",
+            ["help.world.relations.move"] = "Up, Down, Home and End walk the factions, or the details of one.",
+            ["help.world.relations.sections"] = "Page Down and Page Up switch between noble houses, settlements and, when there are any, city states.",
+            ["help.world.relations.details"] = "V opens the focused faction's details: motto, description, members, what a house rules, who rules a settlement, and the recent reasons the relation changed. V again goes back.",
+            ["help.world.relations.close"] = "R or Escape closes the screen.",
             ["help.world.event.move"] = "Up and Down walk the options.",
             ["help.world.event.activate"] = "Enter chooses the focused option.",
             ["help.world.event.hotkeys"] = "The number keys 1 to 6 choose an option directly, as in the unmodded game.",
