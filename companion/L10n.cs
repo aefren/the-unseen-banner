@@ -98,6 +98,7 @@ namespace TheUnseenBanner.Companion
         private static readonly Dictionary<string, string> English = new(StringComparer.Ordinal)
         {
             ["companion.loaded"] = "The Unseen Banner, version {0}, loaded.",
+            ["companion.already_running"] = "The Unseen Banner is already running.",
             ["menu.main"] = "Main menu. {0}.",
             ["menu.screen"] = "{0}. {1}.",
             ["menu.option.selected"] = "{1}: {0}, selected.",
