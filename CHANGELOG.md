@@ -2,6 +2,14 @@
 
 ## 1.4
 
+Version 1.4 gives the world map a sound of its own. Towns, camps, allies and
+hostiles ping from where they stand, so the map can be heard continuously
+instead of asked about one keypress at a time; `L` names whatever is sounding,
+and the camera now follows the cursor so that what is heard and what is on
+screen are the same place. The companion app also stops asking to be looked
+after: it has no window, and it opens and closes with the game. Saves remain
+compatible with 1.3.
+
 ### The map has a sound of its own
 
 Settlements, camps and ruins, allied parties and hostile parties now ping. Each
@@ -83,6 +91,12 @@ second time while one is already running only tells you so, and closes.
 It also no longer opens a console window. There was nothing in it worth
 reading, and it was the only way to shut the thing down. What it used to print
 goes to `companion.log`, kept beside the record the uninstaller uses.
+
+### Installing over 1.3
+
+Run `install.bat` from this release; it replaces the files installed by 1.3.
+Saved games are never touched, and `uninstall.bat` still leaves the game as it
+came.
 
 ## 1.3
 
