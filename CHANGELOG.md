@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.4.1
+
+A small addition to 1.4: recruits now say what they are wearing. Nothing else
+changes, and saves remain compatible with 1.4 and 1.3.
+
+### Recruits name the gear they come with
+
+On the recruitment screen, a sighted player sees each candidate's weapons and
+armor drawn on his portrait and weighs a recruit by them as much as by his
+price. Now each candidate says the same thing out loud, after his wages:
+"Equipment: Spear, Padded Surcoat." A man with nothing on him says so.
+
+`V` now covers the gear too. Between the background and the traits, every item
+he wears has its own entry with the game's full description: damage, armor,
+weight, and so on. Only what the portrait shows is read; whatever he carries
+in his backpack stays as unknown as it is to anyone looking at the screen.
+
+The line you hear on opening the screen also changes order: the crowns and the
+first candidate come first, and the keys to use come last.
+
+### Installing over 1.4
+
+Run `install.bat` from this release; it replaces the files installed by 1.4.0.
+Saved games are never touched, and `uninstall.bat` still leaves the game as it
+came.
+
 ## 1.4
 
 Version 1.4 gives the world map a sound of its own. Towns, camps, allies and
