@@ -6541,10 +6541,10 @@
 // Recruitment navigation (phase 4.5). The native screen is a mouse-only list of
 // candidates with Hire and Try Out buttons. Keep the game authoritative: this
 // cursor only flattens the live settlement roster, exposes the same native
-// background/trait tooltips and calls town_hire_dialog_module's own endpoints.
+// background/item/trait tooltips and calls town_hire_dialog_module's own endpoints.
 //
 // Up/Down/Home/End move through candidates; Enter opens an explicit action list;
-// V opens the rendered native background/trait details. Escape at candidate level
+// V opens the rendered native background, worn-item and trait details. Escape at candidate level
 // is left to the native MenuStack, while V/Escape cancel accessible sub-lists.
 ::UnseenBanner.WorldHire <- {
 	m = {
@@ -6646,10 +6646,44 @@
 			statusEffectId = _traitID
 		};
 	},
+	function itemDetail(_entity, _item)
+	{
+		return {
+			contentType = "ui-item",
+			entityId = _entity.getID(),
+			itemId = _item.getInstanceID(),
+			itemOwner = "entity"
+		};
+	},
+	// The gear a candidate wears, in the character screen's slot order. A sighted
+	// player sees it drawn on the portrait, both in the list and in the detail
+	// panel, so it is read too. The bag is never drawn on the portrait, so it is
+	// never read: that would tell the player more than the screen does.
+	function wornItems(_entity)
+	{
+		local result = [];
+		local inv = _entity.getItems();
+		if (inv == null) return result;
+		foreach( slot in [::Const.ItemSlot.Mainhand, ::Const.ItemSlot.Offhand,
+			::Const.ItemSlot.Head, ::Const.ItemSlot.Body,
+			::Const.ItemSlot.Accessory, ::Const.ItemSlot.Ammo] )
+		{
+			local item = inv.getItemAtSlot(slot);
+			if (item != null) result.push(item);
+		}
+		return result;
+	},
 	function makeRow(_entity)
 	{
 		local traits = _entity.getHiringTraits();
 		local details = [this.backgroundDetail(_entity)];
+		local equipment = "";
+		foreach( item in this.wornItems(_entity) )
+		{
+			if (equipment.len() > 0) equipment += "\n";
+			equipment += item.getName();
+			details.push(this.itemDetail(_entity, item));
+		}
 		if (_entity.isTryoutDone())
 		{
 			foreach( trait in traits )
@@ -6673,6 +6707,7 @@
 			tryoutCost = "" + _entity.getTryoutCost(),
 			tried = _entity.isTryoutDone(),
 			traitCount = traits.len(),
+			equipment = equipment,
 			details = details,
 			entity = _entity,
 			entityID = _entity.getID()
@@ -6914,7 +6949,7 @@
 			+ "|" + row.tryoutCost + "|" + (row.tried ? "1" : "0")
 			+ "|" + row.traitCount + "|" + (this.m.ItemIndex + 1)
 			+ "|" + this.m.Items.len() + "|" + (_opened ? "1" : "0")
-			+ "|" + ::World.Assets.getMoney();
+			+ "|" + ::World.Assets.getMoney() + "|" + row.equipment;
 		::UnseenBanner.sendMessage("interrupt", row.name,
 			"world.recruit.candidate", row.background, detail, null,
 			"" + row.details.len(), null, "" + this.buildActions(row).len());

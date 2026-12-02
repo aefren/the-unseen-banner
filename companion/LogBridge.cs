@@ -972,9 +972,11 @@ namespace TheUnseenBanner.Companion
         }
 
         /// <summary>Compose a recruit row from live game facts. Squirrel packs
-        /// "level|hire|daily|tryout|tried|trait-count|index|total|opened|money".
-        /// Hidden traits are never transmitted: before a native tryout we announce
-        /// only that they remain unknown, preserving vanilla information parity.</summary>
+        /// "level|hire|daily|tryout|tried|trait-count|index|total|opened|money|equipment",
+        /// the last field being the newline-separated names of the worn gear the
+        /// portrait shows. Hidden traits are never transmitted: before a native
+        /// tryout we announce only that they remain unknown, preserving vanilla
+        /// information parity.</summary>
         private static string ComposeRecruitCandidate(string name, string background, string detail)
         {
             string[] parts = detail.Split('|');
@@ -992,6 +994,11 @@ namespace TheUnseenBanner.Companion
 
             string result = L10n.F("world.recruit.candidate",
                 name, background, level, hire, daily);
+            // Absent (not empty) only from a mod older than this companion.
+            if (parts.Length > 10)
+            {
+                result += " " + ComposeSheetList("world.recruit.equipment", parts[10], "");
+            }
             if (!tried)
             {
                 result += " " + L10n.F("world.recruit.tryout.unknown", tryout);

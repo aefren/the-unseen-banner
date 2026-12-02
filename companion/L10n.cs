@@ -560,9 +560,11 @@ namespace TheUnseenBanner.Companion
             ["world.market.error.repair"] = "The item could not be repaired. Check the available crowns and try again.",
             ["world.market.error.unavailable"] = "The market action could not be completed.",
             // Phase 4.5 recruitment. Candidate facts come from the live native
-            // roster; V renders the game's own background/trait tooltips.
-            ["world.recruit.screen"] = "Recruitment. {0} crowns available. Use Up and Down to review candidates; Enter opens actions; V reads background and trait details; Escape returns to town. {1}",
+            // roster; V renders the game's own background/item/trait tooltips.
+            ["world.recruit.screen"] = "Recruitment. {0} crowns available. {1} Use Up and Down to review candidates; Enter opens actions; V reads background, equipment and trait details; Escape returns to town.",
             ["world.recruit.candidate"] = "{0}, {1}, level {2}. Hiring fee {3} crowns. Daily wage {4} crowns.",
+            ["world.recruit.equipment"] = "Equipment: {0}.",
+            ["world.recruit.equipment.none"] = "No equipment.",
             ["world.recruit.tryout.unknown"] = "Traits unknown. Tryout price {0} crowns.",
             ["world.recruit.tryout.none"] = "Tryout complete; no traits revealed.",
             ["world.recruit.tryout.one"] = "Tryout complete; 1 trait revealed.",
@@ -1703,7 +1705,7 @@ namespace TheUnseenBanner.Companion
             ["help.world.market.compare"] = "A and D, or Left and Right, or Tab, change which brother that comparison uses, and name what he already wears in that slot.",
             ["help.world.market.back"] = "Escape returns to the settlement.",
             ["help.world.recruit.move"] = "Up, Down, Home and End walk the candidates.",
-            ["help.world.recruit.details"] = "V opens the candidate's background and known traits.",
+            ["help.world.recruit.details"] = "V opens the candidate's background, equipment and known traits.",
             ["help.world.recruit.actions"] = "Enter offers hiring the candidate or paying for a tryout.",
             ["help.world.recruit.back"] = "Escape returns to the settlement.",
             ["help.world.tavern.move"] = "Up and Down walk the two paid rounds.",

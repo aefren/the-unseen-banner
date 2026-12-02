@@ -510,7 +510,7 @@ survey honours that gate, exactly as the game does.
 | Building | Keys |
 |---|---|
 | **Market** | Page Down/Page Up switch overview, stock and stash. Every row carries the price this town is asking or offering **and what the item is worth**, so a deal can be judged without opening anything; in your own stash, provisions and trading goods also say what you paid for them, which is the only place the game records it. Enter opens the actions for the focused item (buy, sell, repair, sort, filter), V reads its native tooltip and compares it against what a brother has equipped, and A/D (or Left/Right, or Tab) change which brother that comparison uses. Selling something unique or valuable asks for confirmation, with Cancel selected by default |
-| **Recruitment** | Up/Down walk the candidates with their live hiring and wage costs, V opens the native background and revealed-trait tooltips, and Enter offers hiring or paying for a tryout |
+| **Recruitment** | Up/Down walk the candidates with their live hiring and wage costs and the equipment they come with, V opens the native background, item and revealed-trait tooltips, and Enter offers hiring or paying for a tryout |
 | **Tavern** | Two paid actions — a round for the patrons, a round for your men — Enter performs the focused one, V re-reads the rumor or report it produced |
 | **Temple** | Up/Down walk the wounded, Enter opens that brother's treatable injuries, a second Enter pays for the treatment, V or Escape backs out |
 | **Taxidermist** | Up/Down walk the recipes with their cost and, when one cannot be made, why not; V opens its description and ingredients, each with how many are still missing; Enter opens the craft action and a second Enter pays for it |

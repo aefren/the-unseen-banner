@@ -84,7 +84,9 @@ UnseenBannerTooltipNav.MouseOnlyInventoryGroups = {
 	'world.character.bag': true,
 	'world.character.stash': true,
 	'world.market.item': true,
-	'combat.result.loot.item': true
+	'combat.result.loot.item': true,
+	// A candidate's worn gear: "Place item in stash" for a man not yet hired.
+	'world.recruit.details': true
 };
 
 UnseenBannerTooltipNav.prototype.onConnection = function (_handle)
