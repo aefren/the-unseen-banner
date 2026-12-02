@@ -2802,8 +2802,20 @@
 	// already open on one. With nothing focused it stays the map cursor's key, exactly as
 	// before — and since the focus dies the moment the origin moves, walking the cursor
 	// one hex hands V straight back.
+	//
+	// An open readout list outranks the radar focus. L does not close when B (or the
+	// status list) opens over it, and this block is asked before theirs, so without this
+	// V inside the B list kept describing the radar row instead of the settlement under
+	// the B cursor — and Enter travelled there too.
+	function yieldsToOpenList()
+	{
+		return ::UnseenBanner.WorldSurvey.isActive()
+			|| ::UnseenBanner.WorldStatus.isActive()
+			|| ::UnseenBanner.WorldRegions.isActive();
+	},
 	function handlesDetailKey(_code)
 	{
+		if (this.yieldsToOpenList()) return false;
 		if (_code == this.InspectKey) return this.inDetail() || this.hasFocus();
 		return this.inDetail() && (_code in this.MoveKeys);
 	},
@@ -18196,7 +18208,8 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		// uses, so the two cannot both fire; the focus dies with its origin, so this
 		// claims Enter only while the player is actually standing on a row.
 		if (mapFree && code == ::UnseenBanner.WorldRadar.ActivateKey
-			&& _key.getState() == 0 && ::UnseenBanner.WorldRadar.hasFocus())
+			&& _key.getState() == 0 && ::UnseenBanner.WorldRadar.hasFocus()
+			&& !::UnseenBanner.WorldRadar.yieldsToOpenList())
 		{
 			::UnseenBanner.WorldRadar.activate(this, (_key.getModifier() & 1) != 0);
 			return true;
@@ -18255,6 +18268,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 					::UnseenBanner.WorldStatus.reset();
 					::UnseenBanner.WorldRegions.reset();
 					::UnseenBanner.WorldCursor.closeList();
+					::UnseenBanner.WorldRadar.closeDetail(false);
 					::UnseenBanner.WorldSurvey.toggle(parties);
 				}
 			}
