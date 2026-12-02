@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4
 
 ### The map has a sound of its own
 
@@ -9,7 +9,9 @@ has its own recorded cue, and each is placed where the thing actually is: left o
 the company by how far east or west it lies, a little higher or lower by how far
 north or south, and quieter the further off it is. Several can sound at once, so
 a town to the west and a warband to the east arrive as two sounds in two places
-rather than as a list to be read.
+rather than as a list to be read. Each ping is given a quarter of a second to
+itself before the next one starts, so a busy patch of map can still be counted
+one sound at a time instead of running together.
 
 The pings keep going while the game is paused. Standing still and listening is
 how a map gets read by ear, and it was the one moment the company could afford
@@ -75,7 +77,8 @@ tooltip to show, and carries on.
 
 Start it whenever you like: it waits for the game to appear, and it closes
 when the game closes. Nothing is left running afterwards, so a second session
-can no longer end up with two copies talking over each other.
+can no longer end up with two copies talking over each other. Starting it a
+second time while one is already running only tells you so, and closes.
 
 It also no longer opens a console window. There was nothing in it worth
 reading, and it was the only way to shut the thing down. What it used to print

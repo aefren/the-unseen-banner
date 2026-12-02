@@ -1,7 +1,7 @@
 ﻿using TheUnseenBanner.Companion;
 
 const string ModName = "The Unseen Banner";
-const string ModVersion = "1.3";
+const string ModVersion = "1.4";
 
 // One companion per desktop session. Each instance waits for the game on its own, so
 // a launcher run twice - the game slow to appear, Steam stuck on a dialog nobody can
