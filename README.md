@@ -121,19 +121,19 @@ before starting a serious campaign:
   focused unit's morale sounds with them. Everything one hex reports is mixed
   into a single sound. `Ctrl+F1` opens a tutorial that plays each cue on its own,
   and chooses whether the cursor answers with sounds, speech, or both.
-- ⏭️ **Still to come — quality of life and positional audio**: key remapping,
-  the rest of the verbosity settings, world-map sonar and the destination
-  beacon. The map already gives direction and distance in words, `Ctrl+F1`
-  already chooses what the tile cursor answers with, and the fixed keys below
-  cover the complete playable loop.
+- 🧪 **World-map sonar**: settlements, camps and ruins, allied and hostile
+  parties each ping from where they lie, with a switch and a cadence of their
+  own in `Ctrl+F1` (see the world map section below).
+- ⏭️ **Still to come**: priorities for a crowded map sonar, a beacon for the
+  destination, and later key remapping. The map already gives direction and
+  distance in words, and the fixed keys below cover the complete playable loop.
 
 In short: a complete campaign is playable by ear from the main menu to the end
 screen, and the practice battles provide a repeatable place to learn its tactical
 combat. Since 1.0 the battlefield has gained a positional sonar and the world
 map has gained a geography of its own — measured marches, named regions with their
 fog of war, and the towns around any place. Rare, non-blocking verification gaps
-are documented below; key remapping and world-map audio positioning are
-deliberately scheduled after 1.0.
+are documented below, and so is what is still to come.
 
 ---
 
@@ -239,14 +239,18 @@ would receive your next keystroke, so it is never a menu of keys you cannot use.
 Down walk the settings, Left and Right change one, Escape closes. The first
 setting chooses what the tile cursor answers with — sounds and speech, sounds
 only, or speech only — for the facts the mod carries both ways; explicit
-inspection with `V` and `Shift+V` is never affected by it. The second opens a
-sound tutorial that plays each cue on its own, so the battlefield's sounds can be
+inspection with `V` and `Shift+V` is never affected by it. The second is a
+switch for the hit chance and the roll at the end of each attack in the combat
+log, for players who only want to hear whether it hit. The third, **Map sonar**,
+is the world map's own audio (see below); it says whether the sonar is on, and
+opens a screen whose first switch turns it on and off (the same as `Ctrl+S` on
+the map) and whose other rows tune each kind of ping. It is independent of the
+first setting, which is about the battlefield only. The fourth opens a sound
+tutorial that plays each cue on its own, so the battlefield's sounds can be
 learned away from a battle: Up and Down walk them, Space plays the focused one.
-The third, **Map sonar**, is the world map's own audio (see below); it says
-whether the sonar is on, and opens a screen whose first switch turns it on and
-off (the same as `Ctrl+S` on the map) and whose other rows tune each kind of
-ping. It is independent of the first setting, which is about the battlefield
-only.
+Every choice made in this window is remembered when the game closes, and stays
+the same whichever campaign you load. The same settings also appear in MSU's own
+Mod Settings screen, which is not accessible; there is no need to open it.
 
 > **One deliberate change to vanilla**: in combat, vanilla binds **End** to
 > "wait turn", the same key every list here uses for "last entry". A blind
@@ -294,7 +298,7 @@ accident.
 | Shift+R | Count the discovered road segments currently inside the company's vision and group them by direction; plain R still opens factions and relations |
 | M | Map explorer on/off (see below) |
 | Ctrl+F1 | Mod options, including **Map sonar**: what pings around the company, and how often |
-| Ctrl+S | Map sonar on/off. It starts off every time the game is launched |
+| Ctrl+S | Map sonar on/off. It starts off the first time, and is remembered between sessions |
 | T | Make or break camp (native); **Shift+T** explains the current camp state without changing it |
 | C / I | Company management and character screen (see below) |
 | P | The Retinue: seats, followers, requirements; Enter hires, replaces or upgrades the cart |
@@ -313,8 +317,9 @@ well — who fell upon whom, and how far off it is — since nothing else would 
 you the road ahead has just been cleared, or that the caravan you were escorting
 is under attack. A party allied with the company is named as the ally it is.
 
-**The map can ping what is around the company.** The sonar starts off; `Ctrl+S`
-on the map, or its switch in `Ctrl+F1`, turns it on and off. Settlements, camps and ruins,
+**The map can ping what is around the company.** The sonar starts off the first
+time you play; `Ctrl+S` on the map, or its switch in `Ctrl+F1`, turns it on and
+off, and the game remembers your choice the next time it starts. Settlements, camps and ruins,
 allied parties and hostile parties each have a recorded cue, repeated while the
 company is on the map and placed where the thing is: panned left or right by how far east or west
 it lies, pitched slightly up or down by how far north or south, and quieter the
@@ -760,13 +765,17 @@ in the real game.
 - **A keyboard-navigation review** for any event whose focus the generic event
   screen does not cover.
 - Refresh the settlement contract list immediately after accepting a contract.
-- **Key remapping**, and the tunable constants that do not have a home yet.
-  Verbosity has made a start: `Ctrl+F1` already chooses what the tile cursor
-  answers with, and the tactical-sonar settings live in `companion/sonar.json`
-  next to the executable.
-
-After 1.0: **world-map positional sonar** (settlements, contracts, enemy
-parties, locations) and a **persistent beacon** for the chosen destination.
+- **The map sonar's priorities**: when the map is crowded, threats should be
+  heard first and the least important pings should give way.
+- **A beacon for the destination**: a ping of its own for the place the company
+  is travelling to, which keeps sounding however far away it is.
+- **A long field test of the map sonar**, to tune its density and how tiring it
+  is to listen to over a full session.
+- **Compatibility with the Legends mod.**
+- **Key remapping** and further verbosity options, once a key clash with another
+  mod or a player request calls for them. `Ctrl+F1` already chooses what the tile
+  cursor answers with and whether the combat log reads the rolls, and the sonar's
+  sound settings live in `companion/sonar.json` next to the executable.
 
 Releases are published through **GitHub Releases** after the downloadable zip
 has been tested on a clean installation and its new behavior verified by ear.

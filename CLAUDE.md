@@ -46,18 +46,21 @@ los dos sentidos:
 que un lector de pantalla pueda ver. De ahí la arquitectura de tres piezas:
 
 ```
-hooks Squirrel + JS que lee el DOM  →  PUENTE (sin decidir)  →  app compañera C# → Tolk → NVDA
+hooks Squirrel + JS que lee el DOM  →  PUENTE (tail de log.html)  →  app compañera C# → Tolk → NVDA
 ```
 
-**El puente es la incógnita bloqueante** (tarea 0.4 del roadmap), en orden de
-preferencia: (1) WebSocket/XHR desde Coherent a localhost, (2) tail de
-`Documentos\Battle Brothers\log.html` como plan B garantizado, (3) DLL nativa.
-El protocolo de mensajes (JSON de una línea, `{canal, texto|categoria}`) está
-pensado para que cambiar de puente no obligue a tocar los hooks.
+**El puente es de un solo sentido**: el mod escribe líneas marcadas en
+`Documentos\Battle Brothers\log.html` y la compañera las lee (decidido en la
+tarea 0.4, detalle abajo). No hay canal de vuelta de la compañera al juego, así
+que todo lo que el mod tenga que recordar entre sesiones se guarda en el lado
+Squirrel (ajustes de MSU, fase 6.0). El protocolo de mensajes (JSON de una
+línea, `{canal, texto|categoria}`) está pensado para que cambiar de puente no
+obligue a tocar los hooks.
 
 ### Estado actual
 
-**Fase 0 completa** (jul 2026). Lo esencial:
+**Release actual: 1.4.1** (dic 2026). Fases 0–5 cerradas; el trabajo en curso
+es la fase 6. Lo esencial:
 
 - 0.3: juego decompilado en `decompiled/` (3.107 `.nut` + los 239 JS/CSS de
   `ui/`, sin minificar); kit de Adam Milazzo en `tools/`. Un solo `.cnut`
@@ -68,17 +71,23 @@ pensado para que cambiar de puente no obligue a tocar los hooks.
 - Hallazgo clave: el motor **no** entrega teclado al DOM de Coherent; las
   teclas se capturan en Squirrel (`onKeyInput` del estado; códigos del enum
   del motor en `KeyMapSQ` de MSU) y se reenvían al JS vía `asyncCall`.
-- Release 0.9: una campaña ya es jugable de oído de principio a fin. Para 1.0
-  faltan, en este orden: los tres silencios del viaje (amenaza que se acerca,
-  caminos/ríos, aviso de comida y soldadas — items 4.7/4.8/4.9), el menú de
-  Escenarios (1.5), auditar de oído la creación de compañía antes de rehacerla
-  (5.2), cerrar la verificación auditiva pendiente y los bordes conocidos, y
-  añadir remapeo/configuración. El sonar y el beacon quedan expresamente para
-  después de 1.0 (fase 6).
+- Una campaña es jugable de oído de principio a fin desde la 0.9, y la 1.0
+  cerró los tres silencios del viaje (amenaza que se acerca, caminos, comida y
+  soldadas). Hay sonar táctico (foco, suelo, cadáveres, moral) y, desde la
+  1.4, sonar del mapa (fase 6.1): cinco categorías con interruptor y cadencia
+  en Ctrl+F1 y la lista L que nombra lo que suena; después de la 1.4.1 llegó
+  el interruptor general en Ctrl+S.
+- Fase 6, en este orden (reordenada el 04/12/2026): 6.0 persistir los ajustes
+  de Ctrl+F1 con los Mod Settings de MSU (`::UnseenBanner.Prefs`; implementado y
+  verificado de oído; trampas en
+  `docs/persistencia-de-ajustes.md`), 6.1 prioridad entre categorías del sonar, 6.2
+  beacon del destino de viaje, 6.3 prueba de campo del sonar, 6.4 división del
+  monolito y compatibilidad con Legends, y 6.5 remapeo y verbosidad, aplazados
+  hasta que haya un motivo concreto.
 - 0.6: hecho, y 5.3 con él: `build-release.bat` + `packaging/build-release.ps1`
   arman `dist/TheUnseenBanner-<version>.zip` (mod + Modern Hooks + MSU +
   compañera self-contained + instalador). Las versiones se publican mediante
-  GitHub Releases (5.4); la 0.9 es la release actual.
+  GitHub Releases (5.4).
 
 El log verificado está en `C:\Users\alfre\OneDrive\Documentos\Battle Brothers\log.html`.
 

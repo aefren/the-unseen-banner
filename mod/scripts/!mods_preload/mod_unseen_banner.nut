@@ -146,10 +146,156 @@
 
 ::UnseenBanner.Mod.queue(">mod_msu", function() {
 	::logInfo("UnseenBanner: queued function executed (Modern Hooks queue alive).");
-	// MSU is guaranteed loaded here (the > dependency), so its vanilla keybinds
-	// exist and can be rebound. See disarmVanillaWaitTurnEnd for why End must go.
+	// MSU is loaded here when it is installed at all (the > orders us after it), so
+	// its vanilla keybinds exist and can be rebound. See disarmVanillaWaitTurnEnd for
+	// why End must go.
 	::UnseenBanner.disarmVanillaWaitTurnEnd();
+	// And its settings system is up: declare ours before root_state.onInit, which is
+	// where MSU hands back what was saved last session. See Prefs.
+	::UnseenBanner.Prefs.setup();
 });
+
+// What the player chooses in Ctrl+F1, kept across restarts (roadmap 6.0). Each choice
+// is an MSU mod setting: MSU stores those in the engine's ::PersistenceManager — one
+// file, savegames/MSU#mod_msu#ModSettings.sav, shared by every MSU mod and tied to no
+// campaign — and rewrites it on every set() made from Squirrel, so the options window
+// needs no screen of MSU's to save anything. The companion cannot be the store: the
+// bridge only runs game -> companion, so it could learn the settings but never hand
+// them back.
+//
+// Two rules keep this from failing without a sound, which is how it would fail:
+//
+// - Ask the setting every time; never copy it. MSU restores the saved values in
+//   root_state.onInit, AFTER this preload has declared them, so a table filled with the
+//   defaults here and read later would quietly undo what the player chose last session.
+//   Declared is read only to declare the settings, and to seed Fallback.
+// - Keep them out of the campaign save. MSU also writes every mod setting into each
+//   save and restores it on load (its world_state onSerialize/onDeserialize). These are
+//   preferences, not campaign state: loading a save made before the player switched
+//   the sonar on must not switch it back off. setup() declares them through subclasses
+//   whose save hooks do nothing.
+//
+// They also appear on MSU's own Mod Settings screen, which is not accessible. That is
+// harmless — it reads and writes the very same values — and it is why the names below
+// are plain English rather than L10n keys: that screen is the only place they show,
+// and nothing here is ever spoken.
+::UnseenBanner.Prefs <- {
+	// The ::MSU.Class.Mod once setup() has succeeded; null before that, or for good when
+	// MSU is missing or refused us. With it null every value lives in Fallback for the
+	// session, which is exactly how the mod behaved before settings persisted: losing
+	// MSU must degrade to that, never break loading.
+	MSUMod = null,
+	Fallback = null,
+	// In the order MSU's screen lists them. The ids are the Ctrl+F1 row ids, so a row and
+	// the setting behind it share one name. "values" is filled in by setup() for the two
+	// kinds that need it, from the tables their modules already own (Options.Modes,
+	// WorldSonar.Intervals), so a fourth mode or a sixth cadence is still one edit.
+	//
+	// The map sonar starts off at the player's request: a map that pings on its own is
+	// noise until the player asks for it. Its categories all start on, one ping a second, so
+	// switching the sonar on is enough to hear everything, and one keystroke in Ctrl+F1
+	// silences any category that gets in the way.
+	Declared = [
+		{ page = "general", id = "feedback.mode", kind = "mode", value = "both",
+			name = "Battlefield feedback" },
+		{ page = "general", id = "combat.rolls", kind = "switch", value = true,
+			name = "Hit chance and roll in the combat log" },
+		{ page = "sonar", id = "sonar.master", kind = "switch", value = false,
+			name = "Map sonar" },
+		{ page = "sonar", id = "sonar.settlement", kind = "switch", value = true,
+			name = "Settlements" },
+		{ page = "sonar", id = "sonar.settlement.rate", kind = "rate", value = 1000,
+			name = "Settlements, one ping every" },
+		{ page = "sonar", id = "sonar.location", kind = "switch", value = true,
+			name = "Camps and ruins" },
+		{ page = "sonar", id = "sonar.location.rate", kind = "rate", value = 1000,
+			name = "Camps and ruins, one ping every" },
+		{ page = "sonar", id = "sonar.allied", kind = "switch", value = true,
+			name = "Allied parties" },
+		{ page = "sonar", id = "sonar.allied.rate", kind = "rate", value = 1000,
+			name = "Allied parties, one ping every" },
+		{ page = "sonar", id = "sonar.hostile", kind = "switch", value = true,
+			name = "Hostile parties" },
+		{ page = "sonar", id = "sonar.hostile.rate", kind = "rate", value = 1000,
+			name = "Hostile parties, one ping every" },
+		{ page = "sonar", id = "sonar.company", kind = "switch", value = true,
+			name = "Your company, while exploring" },
+		{ page = "sonar", id = "sonar.company.rate", kind = "rate", value = 1000,
+			name = "Your company, one ping every" }
+	],
+	PageNames = {
+		general = "Options",
+		sonar = "Map sonar"
+	},
+	function seedFallback()
+	{
+		this.Fallback = {};
+		foreach( d in this.Declared ) this.Fallback[d.id] <- d.value;
+	},
+	function setup()
+	{
+		this.seedFallback();
+		try
+		{
+			// Same ID and version as the Modern Hooks registration: MSU's registry
+			// throws on anything else.
+			local mod = ::MSU.Class.Mod(::UnseenBanner.ID, ::UnseenBanner.Version,
+				::UnseenBanner.Name);
+			// One subclass per kind, identical but for the save hooks they silence.
+			local Switch = class extends ::MSU.Class.BooleanSetting {
+				function flagSerialize( _out ) {}
+				function flagDeserialize( _in ) {}
+			};
+			local Choice = class extends ::MSU.Class.EnumSetting {
+				function flagSerialize( _out ) {}
+				function flagDeserialize( _in ) {}
+			};
+			local Steps = class extends ::MSU.Class.SliderSetting {
+				function flagSerialize( _out ) {}
+				function flagDeserialize( _in ) {}
+			};
+			local intervals = ::UnseenBanner.WorldSonar.Intervals;
+			local labels = intervals.map(@(_ms) "" + _ms + " ms");
+
+			local pages = {};
+			foreach( d in this.Declared )
+			{
+				if (!(d.page in pages))
+					pages[d.page] <- mod.ModSettings.addPage(d.page, this.PageNames[d.page]);
+				local setting;
+				if (d.kind == "switch") setting = Switch(d.id, d.value, d.name);
+				else if (d.kind == "mode")
+					setting = Choice(d.id, d.value, ::UnseenBanner.Options.Modes, d.name);
+				else setting = Steps(d.id, d.value, intervals, labels, d.name);
+				pages[d.page].addElement(setting);
+			}
+			this.MSUMod = mod;
+		}
+		catch (error)
+		{
+			::logError("UnseenBanner: Ctrl+F1 settings will last only for this session"
+				+ " (MSU mod settings unavailable): " + error);
+		}
+	},
+	function get(_id)
+	{
+		if (this.MSUMod != null) return this.MSUMod.ModSettings.getSetting(_id).getValue();
+		if (this.Fallback == null) this.seedFallback();
+		return this.Fallback[_id];
+	},
+	// MSU writes the file inside set() itself, so a change is on disk before the
+	// options window has even announced it.
+	function set(_id, _value)
+	{
+		if (this.MSUMod != null) this.MSUMod.ModSettings.getSetting(_id).set(_value);
+		else
+		{
+			if (this.Fallback == null) this.seedFallback();
+			this.Fallback[_id] = _value;
+		}
+		return _value;
+	}
+};
 
 // MSU reimplements the vanilla tactical hotkeys as its own remappable keybinds
 // (msu/vanilla_mod/vanilla_keybinds.nut) and dispatches them from its OWN
@@ -2477,32 +2623,10 @@
 	// the same ends, so adding one here cannot produce a cadence it refuses.
 	Intervals = [250, 500, 1000, 2000, 5000],
 	Order = ["settlement", "location", "allied", "hostile", "company"],
-	// The sonar as a whole, above the categories: Ctrl+S on the map, and the first row
-	// of Ctrl+F1's map-sonar screen. Off by default at the player's request — a map
-	// that starts pinging on its own is noise until he asks for it. Kept out of m so
-	// that reset(), which runs on every surface change, can never switch it back.
-	//
-	// It silences only the ambient scene. collect() and isEnabled() deliberately do
-	// not consult it: WorldRadar walks the same scan, and L naming what is out there
-	// (with its own one-shot cue) is wanted whether or not the pings are running.
-	Master = { enabled = false },
-	// Category defaults: all on, one ping a second, so switching the sonar on is
-	// enough to hear everything; one keystroke in Ctrl+F1 silences any category that
-	// gets in the way. These live here rather than in the companion because the
-	// player changes them from inside the game; they do not survive a restart yet
-	// (roadmap 6.0, config file).
-	Settings = {
-		settlement = { enabled = true, interval = 1000 },
-		location = { enabled = true, interval = 1000 },
-		allied = { enabled = true, interval = 1000 },
-		hostile = { enabled = true, interval = 1000 },
-		// The company anchor, heard only while the explorer's cursor owns the origin.
-		// It began life inside the allied category, sharing its cue to cost no asset —
-		// and the first campaign hour settled that: the player heard his own company as
-		// an allied party and counted it as one. A cue of its own is what makes the
-		// anchor an anchor instead of a fifth ally.
-		company = { enabled = true, interval = 1000 }
-	},
+	// What intervalOf answers when the stored cadence is not one of Intervals. It is
+	// also the declared default (Prefs.Declared), so a bad value and a fresh install
+	// sound the same.
+	DefaultInterval = 1000,
 	// Leaving the map entirely: say so rather than letting the companion time out,
 	// which would keep the map pinging for a couple of seconds over the main menu.
 	function reset()
@@ -2513,27 +2637,44 @@
 		this.m.ToggleHeld = false;
 		this.silence();
 	},
+	// The switches and cadences are Prefs settings ("sonar.master", "sonar.<category>"
+	// and "sonar.<category>.rate"), asked on every call and never copied into a table
+	// here: they persist across restarts, and a local copy would be read before MSU
+	// restores them. See Prefs for the trap.
+	//
+	// The company is a category of its own, heard only while the explorer's cursor owns
+	// the origin. It began life inside the allied category, sharing its cue to cost no
+	// asset — and the first campaign hour settled that: the player heard their own
+	// company as an allied party and counted it as one. A cue of its own is what makes
+	// the anchor an anchor instead of a fifth ally.
 	function isEnabled(_id)
 	{
-		return this.Settings[_id].enabled;
+		return ::UnseenBanner.Prefs.get("sonar." + _id);
 	},
+	// The sonar as a whole, above the categories: Ctrl+S on the map, and the first row
+	// of Ctrl+F1's map-sonar screen. Being a setting rather than part of m is also what
+	// keeps reset(), which runs on every surface change, from ever switching it back.
+	//
+	// It silences only the ambient scene. collect() and isEnabled() deliberately do
+	// not consult it: WorldRadar walks the same scan, and L naming what is out there
+	// (with its own one-shot cue) is wanted whether or not the pings are running.
 	function isMasterEnabled()
 	{
-		return this.Master.enabled;
+		return ::UnseenBanner.Prefs.get("sonar.master");
 	},
 	// Ctrl+S and the Ctrl+F1 row share this. Off goes silent at once rather than at
 	// the next scan; on clears the scan clock so the scene starts on the next frame
 	// instead of half a second after the player asked for it.
 	function toggleMaster()
 	{
-		this.Master.enabled = !this.Master.enabled;
-		if (this.Master.enabled)
+		local on = ::UnseenBanner.Prefs.set("sonar.master", !this.isMasterEnabled());
+		if (on)
 		{
 			this.m.LastScanTime = 0.0;
 			this.m.LastScene = "";
 		}
 		else this.silence();
-		return this.Master.enabled;
+		return on;
 	},
 	// Acted on the first press and latched until the release, the way Z is: a held
 	// Ctrl+S must flip the sonar once, not every time the engine repeats the key, and
@@ -2551,32 +2692,36 @@
 	{
 		this.m.ToggleHeld = false;
 	},
+	// Always one of Intervals, as an integer. The value has been to disk and back, and
+	// through MSU's own screen if a sighted helper touched it there, and pack() writes
+	// it straight into the protocol: a 1000.0 or a stray value would reach the companion
+	// as digits it cannot parse, and the category would fall silent with no error.
 	function intervalOf(_id)
 	{
-		return this.Settings[_id].interval;
+		local value = ::UnseenBanner.Prefs.get("sonar." + _id + ".rate");
+		if (typeof value == "float") value = value.tointeger();
+		if (this.Intervals.find(value) == null) return this.DefaultInterval;
+		return value;
 	},
 	// Left/Right on an on/off row. Both directions toggle: with two values there is no
 	// "further left" to reach, and a row that answered only one arrow would be a dead
 	// key half the time.
 	function toggle(_id)
 	{
-		this.Settings[_id].enabled = !this.Settings[_id].enabled;
-		return this.Settings[_id].enabled;
+		return ::UnseenBanner.Prefs.set("sonar." + _id, !this.isEnabled(_id));
 	},
 	// Left/Right on a cadence row. Stops at the ends rather than wrapping, which is
 	// what makes "am I at the fastest?" answerable without sight; Enter wraps, exactly
 	// as it does on the battlefield-feedback row.
 	function stepInterval(_id, _step, _wrap = false)
 	{
-		local current = this.Intervals.find(this.Settings[_id].interval);
-		if (current == null) current = 0;
+		local current = this.Intervals.find(this.intervalOf(_id));
 		local next = current + _step;
 		if (_wrap) next = (next + this.Intervals.len()) % this.Intervals.len();
 		else if (next < 0) next = 0;
 		else if (next >= this.Intervals.len()) next = this.Intervals.len() - 1;
 
-		this.Settings[_id].interval = this.Intervals[next];
-		return this.Settings[_id].interval;
+		return ::UnseenBanner.Prefs.set("sonar." + _id + ".rate", this.Intervals[next]);
 	},
 	// An allied party is one the game itself calls allied — the escort of a contract,
 	// a friendly noble house's patrol. Neutral traffic (caravans, peasants) is
@@ -2615,8 +2760,11 @@
 		// True when the origin is the explorer's cursor rather than the company, which
 		// is what earns the company a ping of its own at the bottom of this function.
 		local fromCursor = !_originTile.isSameTileAs(_player.getTile());
+		// Asked once per scan rather than once per entity: each answer is an MSU lookup.
+		local on = {};
+		foreach( id in this.Order ) on[id] <- this.isEnabled(id);
 
-		if (this.Settings.settlement.enabled)
+		if (on.settlement)
 		{
 			foreach( s in ::World.EntityManager.getSettlements() )
 			{
@@ -2633,7 +2781,7 @@
 			}
 		}
 
-		if (this.Settings.location.enabled)
+		if (on.location)
 		{
 			foreach( l in ::World.EntityManager.getLocations() )
 			{
@@ -2652,7 +2800,7 @@
 			}
 		}
 
-		if (this.Settings.allied.enabled || this.Settings.hostile.enabled)
+		if (on.allied || on.hostile)
 		{
 			// Scanned around the COMPANY even when the origin is the cursor, and never
 			// around the cursor: a party can only be in the mix if the company can see
@@ -2671,7 +2819,7 @@
 			foreach( e in ::World.getAllEntitiesAtPos(_player.getPos(), radius) )
 			{
 				local kind = this.kindOf(e, _player);
-				if (kind == null || !this.Settings[kind].enabled) continue;
+				if (kind == null || !on[kind]) continue;
 				local at = this.offset(_originTile, e.getTile(), e);
 				if (at.d > this.Range) continue;
 				found[kind].push(at);
@@ -2693,7 +2841,7 @@
 		// exactly when the ear needs it most. The companion clamps pan and floors the
 		// distance gain, so an anchor thirty tiles out stays quietly audible and
 		// hard-panned instead of vanishing.
-		if (fromCursor && this.Settings.company.enabled)
+		if (fromCursor && on.company)
 		{
 			found.company.push(this.offset(_originTile, _player.getTile(), _player));
 		}
@@ -2705,8 +2853,8 @@
 		foreach( index, id in this.Order )
 		{
 			if (index > 0) scene += ";";
-			scene += id + ":" + (this.Settings[id].enabled ? "1" : "0")
-				+ ":" + this.Settings[id].interval + ":";
+			scene += id + ":" + (this.isEnabled(id) ? "1" : "0")
+				+ ":" + this.intervalOf(id) + ":";
 			foreach( i, at in _found[id] )
 			{
 				if (i > 0) scene += ",";
@@ -2772,11 +2920,11 @@
 		if (_now - this.m.LastScanTime < this.ScanInterval) return;
 		this.m.LastScanTime = _now;
 
-		if (!this.Master.enabled) { this.silence(); return; }
+		if (!this.isMasterEnabled()) { this.silence(); return; }
 		if (!this.isMapFree(_state)) { this.silence(); return; }
 
 		local anyEnabled = false;
-		foreach( id in this.Order ) if (this.Settings[id].enabled) anyEnabled = true;
+		foreach( id in this.Order ) if (this.isEnabled(id)) anyEnabled = true;
 		if (!anyEnabled) { this.silence(); return; }
 
 		local player = ::World.State.getPlayer();
@@ -16001,14 +16149,7 @@
 		// Engine code of the key that closed a screen on its press, so its own
 		// release is swallowed instead of leaking into vanilla (Escape's release
 		// opens the pause menu — the trap the inspect list and the key help both hit).
-		PendingRelease = -1,
-		// "both" | "sonar" | "speech". See isSonarEnabled / areSpokenExtrasEnabled
-		// for what each one actually silences.
-		Mode = "both",
-		// Whether a combat-log attack line keeps its hit chance and roll
-		// ("(rolls 20, 3)"). On by default, which is what the mod always said; a
-		// player who only wants to know hit or miss turns it off. See CombatLog.
-		ShowRolls = true
+		PendingRelease = -1
 	},
 	// Ctrl+F1, on the same key as the key help it sits beside: F1 alone answers
 	// "what do the keys do here", Ctrl+F1 opens what the mod itself can be told to
@@ -16103,7 +16244,7 @@
 	// so adding a fourth mode later is one edit here.
 	function isSonarEnabled()
 	{
-		return this.m.Mode != "speech";
+		return this.mode() != "speech";
 	},
 	// Morale and ground height are the two facts the sonar already carries. In
 	// sonar-only mode they leave the spoken readout entirely — which is the whole
@@ -16111,19 +16252,31 @@
 	// distance, bearing, zone of control, move cost) is still spoken.
 	function areSpokenExtrasEnabled()
 	{
-		return this.m.Mode != "sonar";
+		return this.mode() != "sonar";
 	},
+	// The battlefield-feedback row: "both" | "sonar" | "speech". See isSonarEnabled /
+	// areSpokenExtrasEnabled for what each one actually silences. A Prefs setting, so it
+	// survives a restart; anything not in Modes (a value from a future or past version)
+	// reads as the default rather than as a mode that silences nothing it should.
+	function mode()
+	{
+		local value = ::UnseenBanner.Prefs.get("feedback.mode");
+		return this.Modes.find(value) == null ? "both" : value;
+	},
+	// Whether a combat-log attack line keeps its hit chance and roll ("(rolls 20, 3)").
+	// On by default, which is what the mod always said; a player who only wants to know
+	// hit or miss turns it off. See CombatLog. A Prefs setting, so it survives a restart.
 	function areRollsShown()
 	{
-		return this.m.ShowRolls;
+		return ::UnseenBanner.Prefs.get("combat.rolls");
 	},
 	// What a front-screen row currently says, so the row and its value readouts
 	// share one answer: the feedback mode's id, or "on"/"off" for the rolls switch.
 	// The navigation-only rows carry no value.
 	function rowValue(_row)
 	{
-		if (_row == "mode") return this.m.Mode;
-		if (_row == "rolls") return this.m.ShowRolls ? "on" : "off";
+		if (_row == "mode") return this.mode();
+		if (_row == "rolls") return this.areRollsShown() ? "on" : "off";
 		// The entry to the map-sonar screen says whether the sonar is on at all, so
 		// the state is heard without opening it.
 		if (_row == "worldsonar")
@@ -16237,20 +16390,19 @@
 		// the same rule as the map sonar's on/off rows.
 		if (this.Rows[this.m.RowIndex] == "rolls")
 		{
-			this.m.ShowRolls = !this.m.ShowRolls;
+			::UnseenBanner.Prefs.set("combat.rolls", !this.areRollsShown());
 			this.announceValue();
 			return;
 		}
 		if (this.Rows[this.m.RowIndex] != "mode") return;
 
-		local current = this.Modes.find(this.m.Mode);
-		if (current == null) current = 0;
+		local current = this.Modes.find(this.mode());
 		local next = current + _step;
 		if (_wrap) next = (next + this.Modes.len()) % this.Modes.len();
 		else if (next < 0) next = 0;
 		else if (next >= this.Modes.len()) next = this.Modes.len() - 1;
 
-		this.m.Mode = this.Modes[next];
+		::UnseenBanner.Prefs.set("feedback.mode", this.Modes[next]);
 		// Only the value, never the label again. Cycling a setting is a stream of
 		// answers to a question already asked; repeating "Battlefield feedback:"
 		// before each one is the padding that makes a list slow to hear through.
@@ -16351,7 +16503,7 @@
 				this.rowValue(row));
 			return;
 		}
-		::UnseenBanner.sendMessage("interrupt", "", "options.value", this.m.Mode);
+		::UnseenBanner.sendMessage("interrupt", "", "options.value", this.mode());
 	},
 	function announce(_opened = false)
 	{

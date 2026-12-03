@@ -19,8 +19,8 @@ namespace TheUnseenBanner.Companion
             @" \(Chance:\s*(\d+),\s*Rolled:\s*(\d+)\)$",
             RegexOptions.CultureInvariant);
 
-        // How often we re-check the file for growth. Not yet in a config file
-        // (see L10n's own TODO — roadmap 6.0 introduces one); revisit then.
+        // How often we re-check the file for growth. Not in a config file yet: the
+        // companion's only one, sonar.json, holds audio settings.
         private const int PollMilliseconds = 100;
         /// <summary>Fields in a packed route: "kind|tiles|road|river|hours|
         /// dangerDist|dangerCount|foodShort|regions|towns|dangerName". Split with this

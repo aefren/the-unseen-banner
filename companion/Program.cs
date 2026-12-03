@@ -29,7 +29,7 @@ if (!firstInstance)
 // written before the redirect is written to nowhere.
 Diagnostics.Init(ModVersion);
 
-// TODO: read from a config file once one exists (roadmap 6.0); "en" for now.
+// TODO: let the player choose the language; "en" for now. Not on the roadmap yet.
 L10n.Init(L10n.DefaultLanguage);
 
 Console.WriteLine($"{ModName} companion — v{ModVersion}");
