@@ -145,6 +145,7 @@ namespace TheUnseenBanner.Companion
             ["menu.options.percent"] = "{0}: {1} percent.",
             ["menu.options.applied"] = "Options applied.",
             ["event.screen"] = "{0}. {1}",
+            ["event.screen.skulls"] = "{0}, {2}. {1}",
             ["event.option"] = "Option {1} of {2}: {0}",
             // Generic native tooltips (phase 2.1). Their visible game text arrives
             // verbatim from the rendered DOM; only labels for known image-only
@@ -205,6 +206,7 @@ namespace TheUnseenBanner.Companion
             // Narrative body as a re-readable list entry above the options
             // (phase 4.5): read verbatim when the player navigates onto it.
             ["event.body"] = "{0}",
+            ["event.body.skulls"] = "{1}. {0}",
             // Tactical tile readout (phase 3.2). Terrain names keyed by the
             // engine's TerrainType enum (see config/tactical.nut).
             ["tile.terrain.0"] = "Impassable",
@@ -1438,6 +1440,12 @@ namespace TheUnseenBanner.Companion
             ["world.town.arena.stash"] = "{0} needs at least three free stash slots before a bout.",
             ["world.town.contract"] = "Contract: {0}.",
             ["world.town.contract.active"] = "Active contract: {0}.",
+            ["world.town.contract.skulls"] = "Contract: {0}, {1}.",
+            ["world.town.contract.employer"] = "Contract: {0}, from {1}.",
+            ["world.town.contract.employer.skulls"] = "Contract: {0}, from {1}, {2}.",
+            ["contract.skulls.1"] = "one skull",
+            ["contract.skulls.2"] = "two skulls",
+            ["contract.skulls.3"] = "three skulls",
             ["world.town.leave"] = "Leave town, button.",
             // Tavern. The rumor and the drinking report are the game's own prose and
             // arrive verbatim; everything here is the mod's connective speech.

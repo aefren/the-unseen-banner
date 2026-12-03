@@ -352,6 +352,16 @@ namespace TheUnseenBanner.Companion
                     "world.status.food.terrain" => ComposeStatusFoodTerrain(valor, detalle),
                     "world.tracks.summary" => ComposeTracksSummary(valor),
                     "world.roads.summary" => ComposeRoadsSummary(valor),
+                    "world.town.contract" => ComposeTownContract(texto, detalle),
+                    // A contract's own screens (the offer, the negotiation) draw its
+                    // skulls under the title; detalle carries the count, empty on
+                    // every other event, which then reads exactly as before.
+                    "event.screen" when detalle is "1" or "2" or "3" => L10n.F(
+                        "event.screen.skulls", texto, valor,
+                        L10n.T("contract.skulls." + detalle)),
+                    "event.body" when detalle is "1" or "2" or "3" => L10n.F(
+                        "event.body.skulls", texto,
+                        L10n.T("contract.skulls." + detalle)),
                     "help.row" => ComposeHelpRow(valor, detalle),
                     "options.row" => ComposeOptionsRow(valor, detalle),
                     "options.cue" => ComposeOptionsCue(valor, detalle),
@@ -1287,6 +1297,29 @@ namespace TheUnseenBanner.Companion
         /// A row whose string is missing falls back to its own key rather than
         /// swallowing the row, which keeps a stale list audible instead of silent.
         /// </summary>
+        /// <summary>An open contract on the town screen, with what the screen draws on
+        /// its icon: the banner of who pays and the skulls beside it. detail is
+        /// "skulls|employer"; skulls is 1 to 3 and employer a faction name, and either
+        /// may be empty (an icon the mod could not read, a faction it could not
+        /// resolve), which drops that half rather than inventing it. Who pays comes
+        /// before the difficulty: it is what tells two "Escort Caravan" rows apart.</summary>
+        private static string ComposeTownContract(string name, string detail)
+        {
+            string[] p = detail.Split('|', 2);
+            string skulls = p[0] is "1" or "2" or "3"
+                ? L10n.T("contract.skulls." + p[0])
+                : "";
+            string employer = p.Length > 1 ? p[1].Trim() : "";
+
+            if (employer.Length > 0 && skulls.Length > 0)
+                return L10n.F("world.town.contract.employer.skulls", name, employer, skulls);
+            if (employer.Length > 0)
+                return L10n.F("world.town.contract.employer", name, employer);
+            if (skulls.Length > 0)
+                return L10n.F("world.town.contract.skulls", name, skulls);
+            return L10n.F("world.town.contract", name);
+        }
+
         private static string ComposeHelpRow(string row, string detail)
         {
             string[] p = detail.Split('|');

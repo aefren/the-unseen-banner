@@ -506,7 +506,11 @@ of the map than the screen does.
 
 The town screen is one list: the town's name and how many situations it has, then
 each situation, each building, each contract, and Leave. Enter opens the focused
-one, V explains a situation, and Escape leaves the town.
+one, V explains a situation, and Escape leaves the town. Each open contract says
+who offers it — the noble house or the town whose banner it carries — and how
+many skulls the game shows beside it, one, two or three, so you know who you
+would be working for and how hard it is before opening it. The contract's own
+screens say the skulls too, after their title, wherever the game draws them.
 
 Situations are the icons vanilla draws in the corner of that screen — a good
 harvest that halves food prices, ambushed trade routes, a siege, a tournament.

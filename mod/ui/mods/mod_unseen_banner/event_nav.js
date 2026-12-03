@@ -93,6 +93,31 @@ UnseenBannerEventNav.prototype.getBody = function ()
 	return parts.join('\n').replace(/<\/?div[^>]*>/g, ' ');
 };
 
+// The skulls a contract's screens draw under the title (the negotiation, the
+// offer): the event's middle overlay, an image whose file names the difficulty —
+// difficulty_easy/medium/hard, which the game paints as one, two or three skulls.
+// Read from the rendered <img> rather than from the contract, so it is exactly
+// what is on screen: an event that hides the overlay, or a page without one,
+// returns '' and the announcement stays as it always was.
+UnseenBannerEventNav.prototype.getSkulls = function ()
+{
+	try
+	{
+		var img = this.getScreen().find('.world-event-overlay-middle img:first');
+		if (img.length === 0 || img.hasClass('display-none'))
+			return '';
+		var src = img.attr('src') || '';
+		if (src.indexOf('difficulty_easy') >= 0) return '1';
+		if (src.indexOf('difficulty_medium') >= 0) return '2';
+		if (src.indexOf('difficulty_hard') >= 0) return '3';
+	}
+	catch (error)
+	{
+		// A missing overlay must never cost the event its title and body.
+	}
+	return '';
+};
+
 // The navigable list: a leading text entry for the narrative body (when the
 // page has one), then one entry per visible, enabled option button. Rebuilt
 // from the live DOM on every keystroke so it always reflects the current page.
@@ -146,7 +171,7 @@ UnseenBannerEventNav.prototype.announceEntry = function (_index, _entries)
 	if (entry.type === 'text')
 	{
 		// Re-read the narrative body verbatim (L10n "event.body" is just "{0}").
-		this.sendAnnouncement('event.body', entry.text, '', '');
+		this.sendAnnouncement('event.body', entry.text, '', this.getSkulls());
 		return;
 	}
 
@@ -179,7 +204,7 @@ UnseenBannerEventNav.prototype.onEventRendered = function ()
 	$('.unseen-banner-focus').removeClass('unseen-banner-focus');
 	// Title in texto, body in valor: L10n's "event.screen" reads "{0}. {1}",
 	// one utterance so the interrupt channel does not cut the body off.
-	this.sendAnnouncement('event.screen', this.getTitle(), this.getBody(), '');
+	this.sendAnnouncement('event.screen', this.getTitle(), this.getBody(), this.getSkulls());
 };
 
 // Called from Squirrel's world_state hook on the FIRST appearance only. The
@@ -192,7 +217,7 @@ UnseenBannerEventNav.prototype.onEventShown = function ()
 	$('.unseen-banner-focus').removeClass('unseen-banner-focus');
 	if (!UnseenBannerEventNav.loadEventWrapped)
 	{
-		this.sendAnnouncement('event.screen', this.getTitle(), this.getBody(), '');
+		this.sendAnnouncement('event.screen', this.getTitle(), this.getBody(), this.getSkulls());
 	}
 };
 

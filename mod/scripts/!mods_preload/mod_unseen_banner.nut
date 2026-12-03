@@ -6387,8 +6387,40 @@
 			texto = _texto,
 			valor = _valor,
 			action = _action,
-			payload = _payload
+			payload = _payload,
+			detalle = null
 		};
+	},
+	// How many skulls the town screen draws for a contract: 1, 2 or 3, as a string for
+	// the bridge, or null when the icon is not one of the three. Read from the very
+	// icon the screen shows (getUIDifficultySmall) rather than from DifficultyMult and
+	// thresholds of our own, so the count cannot drift from what is drawn — and a
+	// mod that redraws difficulty differently yields silence rather than a wrong number.
+	function contractSkulls(_contract)
+	{
+		local icon = null;
+		try { icon = _contract.getUIDifficultySmall(); } catch (e) { return null; }
+		if (typeof icon != "string") return null;
+		if (icon.find("difficulty_easy") != null) return "1";
+		if (icon.find("difficulty_medium") != null) return "2";
+		if (icon.find("difficulty_hard") != null) return "3";
+		return null;
+	},
+	// Who offers a contract, as the faction whose banner the town screen draws on it:
+	// a noble house ("House Wolfgard") or the settlement's own faction. The faction and
+	// not the employer character, because the banner is the faction's and the man who
+	// will hand over the contract is not on the list. "" when it cannot be resolved,
+	// which the companion turns into the row without an employer.
+	function contractEmployer(_contract)
+	{
+		try
+		{
+			local faction = ::World.FactionManager.getFaction(_contract.getFaction());
+			if (faction == null) return "";
+			local name = faction.getName();
+			return typeof name == "string" ? name : "";
+		}
+		catch (e) { return ""; }
 	},
 	function open(_town, _announce = true)
 	{
@@ -6468,7 +6500,19 @@
 			{
 				if (c == null) continue;
 				local cat = c.isActive() ? "world.town.contract.active" : "world.town.contract";
-				items.push(this.item(cat, c.getName(), c.getID(), "contract"));
+				local row = this.item(cat, c.getName(), c.getID(), "contract");
+				// What a sighted player sees on each contract's icon: the banner of who
+				// pays (getBanner is the faction's banner) and the skulls beside it, as
+				// "skulls|employer", either half possibly empty. Only the open ones carry
+				// them: the game leaves the active contract out of its icon row, so there
+				// is nothing on screen to read for it.
+				if (!c.isActive())
+				{
+					local skulls = this.contractSkulls(c);
+					row.detalle = (skulls != null ? skulls : "") + "|"
+						+ this.contractEmployer(c);
+				}
+				items.push(row);
 			}
 		}
 
@@ -6598,7 +6642,7 @@
 	{
 		if (this.m.Items == null || this.m.Items.len() == 0) return;
 		local it = this.m.Items[this.m.ItemIndex];
-		::UnseenBanner.sendMessage("interrupt", it.texto, it.cat, it.valor);
+		::UnseenBanner.sendMessage("interrupt", it.texto, it.cat, it.valor, it.detalle);
 	}
 };
 
