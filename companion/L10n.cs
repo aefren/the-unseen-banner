@@ -1300,6 +1300,8 @@ namespace TheUnseenBanner.Companion
             ["list.and"] = "{0} and {1}",
             // Pause state, announced from the setPause funnel (Space, pause button...).
             ["world.pause.on"] = "Paused.",
+            ["world.sonar.on"] = "Map sonar on.",
+            ["world.sonar.off"] = "Map sonar off.",
             ["world.pause.off"] = "Unpaused.",
             // Camping state. T changes it; Shift+T reports the state and explains
             // the trade-offs without changing anything.
@@ -1574,13 +1576,14 @@ namespace TheUnseenBanner.Companion
             ["options.closed"] = "Options closed.",
             ["options.row.mode"] = "Battlefield feedback: {0}.",
             ["options.row.rolls"] = "Hit chance and roll in the combat log: {0}.",
-            ["options.row.worldsonar"] = "Map sonar. Press Enter to open.",
+            ["options.row.worldsonar"] = "Map sonar: {0}. Press Enter to open its settings.",
             ["options.row.tutorial"] = "Sound tutorial. Press Enter to open.",
             ["options.mode.both"] = "sounds and speech",
             ["options.mode.sonar"] = "sounds only",
             ["options.mode.speech"] = "speech only",
 
             ["options.map.screen"] = "Map sonar, {0} settings. {1} Up and Down to review, Left and Right to change, Escape to go back.",
+            ["options.map.row.sonar.master"] = "Map sonar: {0}. Also Ctrl plus S on the map.",
             ["options.map.row.sonar.settlement"] = "Settlements: {0}.",
             ["options.map.row.sonar.settlement.rate"] = "Settlements, one ping {0}.",
             ["options.map.row.sonar.location"] = "Camps and ruins: {0}.",
@@ -1693,6 +1696,7 @@ namespace TheUnseenBanner.Companion
             ["help.world.places"] = "B lists the settlements and locations you know of.",
             ["help.world.parties"] = "Shift plus B lists the parties in sight.",
             ["help.world.radar"] = "L names what the map sonar is hearing, nearest first; Shift plus L walks back towards you. V reads the details of the one you are on, and Enter travels to it.",
+            ["help.world.sonar"] = "Ctrl plus S turns the map sonar on and off.",
             ["help.world.tracks"] = "Shift plus F names who has crossed the ground in sight, and from which directions.",
             ["help.world.roads"] = "Shift plus R counts the visible road segments in each direction.",
             ["help.world.status"] = "F2 opens company status and wounded brothers, including repair and healing times.",
@@ -1709,6 +1713,7 @@ namespace TheUnseenBanner.Companion
             ["help.world.explorer.bearing"] = "Shift plus X reads the cursor's distance and direction from the company.",
             ["help.world.explorer.region"] = "Z reads the cursor's position within its named region.",
             ["help.world.explorer.radar"] = "L names what the sonar is hearing from the cursor, nearest first; Shift plus L walks back. V reads the details of the one you are on, and Enter travels there.",
+            ["help.world.explorer.sonar"] = "Ctrl plus S turns the map sonar on and off.",
             ["help.world.explorer.list"] = "V reads the cursor's hex as a list, one row at a time.",
             ["help.world.explorer.travel"] = "G sends the company to the cursor hex, and says what the trip will cost.",
             ["help.world.explorer.preview"] = "Shift plus G measures the trip to the cursor without ordering it: length, road, rivers, time, and any known hostile near the way.",

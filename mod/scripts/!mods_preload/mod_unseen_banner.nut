@@ -2429,8 +2429,14 @@
 	m = {
 		LastScanTime = 0.0,
 		LastSendTime = 0.0,
-		LastScene = ""
+		LastScene = "",
+		// Ctrl+S latched from its press to its release. See onTogglePress.
+		ToggleHeld = false
 	},
+	// s, held with Ctrl. Plain S is three things already on this screen — vanilla's
+	// camera pan, the company's step south and the explorer cursor's — so only the
+	// Ctrl combination is claimed, and both of its states are consumed.
+	ToggleKey = 29,
 	// Seconds of real time between scans. Slower than WorldDiscovery's 0.4 because
 	// nothing here is an alert: a party that moved one tile can wait half a second to
 	// be panned one notch further out.
@@ -2471,10 +2477,20 @@
 	// the same ends, so adding one here cannot produce a cadence it refuses.
 	Intervals = [250, 500, 1000, 2000, 5000],
 	Order = ["settlement", "location", "allied", "hostile", "company"],
-	// Defaults: all three on, one ping a second. The feature exists to be heard, and
-	// one keystroke in Ctrl+F1 silences any category that gets in the way. These live
-	// here rather than in the companion because the player changes them from inside
-	// the game; they do not survive a restart yet (roadmap 6.0, config file).
+	// The sonar as a whole, above the categories: Ctrl+S on the map, and the first row
+	// of Ctrl+F1's map-sonar screen. Off by default at the player's request — a map
+	// that starts pinging on its own is noise until he asks for it. Kept out of m so
+	// that reset(), which runs on every surface change, can never switch it back.
+	//
+	// It silences only the ambient scene. collect() and isEnabled() deliberately do
+	// not consult it: WorldRadar walks the same scan, and L naming what is out there
+	// (with its own one-shot cue) is wanted whether or not the pings are running.
+	Master = { enabled = false },
+	// Category defaults: all on, one ping a second, so switching the sonar on is
+	// enough to hear everything; one keystroke in Ctrl+F1 silences any category that
+	// gets in the way. These live here rather than in the companion because the
+	// player changes them from inside the game; they do not survive a restart yet
+	// (roadmap 6.0, config file).
 	Settings = {
 		settlement = { enabled = true, interval = 1000 },
 		location = { enabled = true, interval = 1000 },
@@ -2494,11 +2510,46 @@
 		this.m.LastScanTime = 0.0;
 		this.m.LastSendTime = 0.0;
 		this.m.LastScene = "";
+		this.m.ToggleHeld = false;
 		this.silence();
 	},
 	function isEnabled(_id)
 	{
 		return this.Settings[_id].enabled;
+	},
+	function isMasterEnabled()
+	{
+		return this.Master.enabled;
+	},
+	// Ctrl+S and the Ctrl+F1 row share this. Off goes silent at once rather than at
+	// the next scan; on clears the scan clock so the scene starts on the next frame
+	// instead of half a second after the player asked for it.
+	function toggleMaster()
+	{
+		this.Master.enabled = !this.Master.enabled;
+		if (this.Master.enabled)
+		{
+			this.m.LastScanTime = 0.0;
+			this.m.LastScene = "";
+		}
+		else this.silence();
+		return this.Master.enabled;
+	},
+	// Acted on the first press and latched until the release, the way Z is: a held
+	// Ctrl+S must flip the sonar once, not every time the engine repeats the key, and
+	// the latch is what lets the release be consumed even when Ctrl was let go first
+	// (a bare S release would otherwise reach the handlers that own plain S). The map
+	// delivers this key's release — Z, its neighbour in the pan cluster, proves it.
+	function onTogglePress()
+	{
+		if (this.m.ToggleHeld) return;
+		this.m.ToggleHeld = true;
+		::UnseenBanner.sendMessage("interrupt", "",
+			this.toggleMaster() ? "world.sonar.on" : "world.sonar.off");
+	},
+	function consumeToggleRelease()
+	{
+		this.m.ToggleHeld = false;
 	},
 	function intervalOf(_id)
 	{
@@ -2721,6 +2772,7 @@
 		if (_now - this.m.LastScanTime < this.ScanInterval) return;
 		this.m.LastScanTime = _now;
 
+		if (!this.Master.enabled) { this.silence(); return; }
 		if (!this.isMapFree(_state)) { this.silence(); return; }
 
 		local anyEnabled = false;
@@ -15772,9 +15824,9 @@
 		["combat.ground"] = ["move", "take", "close"],
 		["combat.result"] = ["move", "activate", "details", "lootall", "repeat"],
 		["world"] = ["move", "march", "brake", "enter", "route", "region", "regions", "places", "parties",
-			"radar", "tracks", "roads", "status", "explorer", "camp", "campdetails", "sheet", "obituary",
+			"radar", "sonar", "tracks", "roads", "status", "explorer", "camp", "campdetails", "sheet", "obituary",
 			"relations", "retinue", "menu"],
-		["world.explorer"] = ["move", "recenter", "bearing", "region", "radar", "list", "travel", "preview", "leave"],
+		["world.explorer"] = ["move", "recenter", "bearing", "region", "radar", "sonar", "list", "travel", "preview", "leave"],
 		["world.survey"] = ["move", "details", "nearby", "activate", "pages", "close"],
 		["world.near"] = ["move", "deeper", "details", "back", "activate", "close"],
 		["world.regions"] = ["move", "sections", "details", "activate", "close"],
@@ -15952,7 +16004,12 @@
 	// "do I want this at all" before the answer to "how often". They are independent
 	// of the battlefield-feedback row above: that one chooses between sounds and
 	// speech in combat and says nothing about the map.
+	//
+	// The first row is the sonar as a whole, the same switch as Ctrl+S on the map. It
+	// heads the screen because it answers the question before all the others: with it
+	// off, no category below makes a sound.
 	MapRows = [
+		{ id = "sonar.master", category = null, rate = false },
 		{ id = "sonar.settlement", category = "settlement", rate = false },
 		{ id = "sonar.settlement.rate", category = "settlement", rate = true },
 		{ id = "sonar.location", category = "location", rate = false },
@@ -16023,6 +16080,10 @@
 	{
 		if (_row == "mode") return this.m.Mode;
 		if (_row == "rolls") return this.m.ShowRolls ? "on" : "off";
+		// The entry to the map-sonar screen says whether the sonar is on at all, so
+		// the state is heard without opening it.
+		if (_row == "worldsonar")
+			return ::UnseenBanner.WorldSonar.isMasterEnabled() ? "on" : "off";
 		return "";
 	},
 	// _ctrl is what separates this window from the key help on the shared F1: the
@@ -16098,6 +16159,8 @@
 	// companion can word it ("every 250 milliseconds") in whatever language it speaks.
 	function mapValue(_row)
 	{
+		if (_row.category == null)
+			return ::UnseenBanner.WorldSonar.isMasterEnabled() ? "on" : "off";
 		if (_row.rate) return "" + ::UnseenBanner.WorldSonar.intervalOf(_row.category);
 		return ::UnseenBanner.WorldSonar.isEnabled(_row.category) ? "on" : "off";
 	},
@@ -16118,7 +16181,8 @@
 		if (this.m.Screen == "map")
 		{
 			local row = this.MapRows[this.m.MapIndex];
-			if (row.rate) ::UnseenBanner.WorldSonar.stepInterval(
+			if (row.category == null) ::UnseenBanner.WorldSonar.toggleMaster();
+			else if (row.rate) ::UnseenBanner.WorldSonar.stepInterval(
 				row.category, _step, _wrap);
 			else ::UnseenBanner.WorldSonar.toggle(row.category);
 			this.announceValue();
@@ -17932,6 +17996,20 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 			&& !this.isInCharacterScreen()
 			&& !this.m.WorldTownScreen.isVisible()
 			&& (this.m.CampfireScreen == null || !this.m.CampfireScreen.isVisible());
+
+		// Ctrl+S switches the map sonar on and off. First of the map keys because plain
+		// S belongs to three handlers further down (the explorer cursor, the company's
+		// step and vanilla's camera pan), and any of them reached first would read
+		// Ctrl+S as a plain S. Open lists are left alone: the sonar is not one of them,
+		// and a player reading B should be able to silence it without losing his place.
+		if (code == ::UnseenBanner.WorldSonar.ToggleKey
+			&& (::UnseenBanner.WorldSonar.m.ToggleHeld
+				|| (mapFree && (_key.getModifier() & 2) != 0)))
+		{
+			if (_key.getState() == 1) ::UnseenBanner.WorldSonar.onTogglePress();
+			else ::UnseenBanner.WorldSonar.consumeToggleRelease();
+			return true;
+		}
 
 		// Z asks where the company is inside its named region; with the map explorer
 		// active it asks the same question of the cursor tile. Shift+Z asks it one level

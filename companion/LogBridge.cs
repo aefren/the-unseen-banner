@@ -1321,11 +1321,15 @@ namespace TheUnseenBanner.Companion
             string mode = p.Length > 3 ? p[3] : "both";
 
             // p[3] is the row's current value: a mode id on the mode row, "on"/"off"
-            // on a switch row, empty on the rows that only open a sub-screen.
+            // on a switch row and on the map-sonar entry, empty on the tutorial entry.
             string body = row switch
             {
                 "mode" => L10n.F("options.row.mode", L10n.T("options.mode." + mode)),
                 "rolls" => L10n.F("options.row.rolls", L10n.T("options.map.state." + mode)),
+                // The entry to the map-sonar screen carries the master switch's state,
+                // so whether the map is pinging at all is heard without opening it.
+                "worldsonar" => L10n.F("options.row.worldsonar",
+                    L10n.T("options.map.state." + mode)),
                 _ => L10n.T("options.row." + row)
             };
             string result = body + " " + L10n.F("options.position", index, total);

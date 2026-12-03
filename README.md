@@ -242,8 +242,11 @@ only, or speech only — for the facts the mod carries both ways; explicit
 inspection with `V` and `Shift+V` is never affected by it. The second opens a
 sound tutorial that plays each cue on its own, so the battlefield's sounds can be
 learned away from a battle: Up and Down walk them, Space plays the focused one.
-The third, **Map sonar**, is the world map's own audio (see below); it is
-independent of the first setting, which is about the battlefield only.
+The third, **Map sonar**, is the world map's own audio (see below); it says
+whether the sonar is on, and opens a screen whose first switch turns it on and
+off (the same as `Ctrl+S` on the map) and whose other rows tune each kind of
+ping. It is independent of the first setting, which is about the battlefield
+only.
 
 > **One deliberate change to vanilla**: in combat, vanilla binds **End** to
 > "wait turn", the same key every list here uses for "last entry". A blind
@@ -291,6 +294,7 @@ accident.
 | Shift+R | Count the discovered road segments currently inside the company's vision and group them by direction; plain R still opens factions and relations |
 | M | Map explorer on/off (see below) |
 | Ctrl+F1 | Mod options, including **Map sonar**: what pings around the company, and how often |
+| Ctrl+S | Map sonar on/off. It starts off every time the game is launched |
 | T | Make or break camp (native); **Shift+T** explains the current camp state without changing it |
 | C / I | Company management and character screen (see below) |
 | P | The Retinue: seats, followers, requirements; Enter hires, replaces or upgrades the cart |
@@ -309,7 +313,8 @@ well — who fell upon whom, and how far off it is — since nothing else would 
 you the road ahead has just been cleared, or that the caravan you were escorting
 is under attack. A party allied with the company is named as the ally it is.
 
-**The map pings what is around the company.** Settlements, camps and ruins,
+**The map can ping what is around the company.** The sonar starts off; `Ctrl+S`
+on the map, or its switch in `Ctrl+F1`, turns it on and off. Settlements, camps and ruins,
 allied parties and hostile parties each have a recorded cue, repeated while the
 company is on the map and placed where the thing is: panned left or right by how far east or west
 it lies, pitched slightly up or down by how far north or south, and quieter the
@@ -319,7 +324,8 @@ and a warband to the east two places rather than two rows of a list.
 It keeps pinging while the game is paused, because standing still is when a map
 is listened to. `Ctrl+F1` carries a switch and a cadence for each of the four —
 250, 500, 1000, 2000 or 5000 milliseconds — and all four start on, one ping a
-second. Only what the company can see pings: a discovered town or camp, a party
+second, so turning the sonar on is enough to hear all of them. `L` keeps naming
+what is around even with the sonar off. Only what the company can see pings: a discovered town or camp, a party
 in sight, the same fog of war the spoken surveys respect. The camps and ruins are
 `B`'s locations category; its landmarks — the farms and mines attached to towns —
 stay out, because there are dozens of them and the real camps would be lost among
