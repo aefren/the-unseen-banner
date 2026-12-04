@@ -1,5 +1,106 @@
 # Changelog
 
+## 1.5
+
+Version 1.5 makes the map sonar yours to switch on, and remembers how you
+left it. The options window now keeps every choice between sessions, and its
+sound tutorial teaches the map's sounds as well as the battlefield's. Contracts
+say who pays and how hard they are, the factions screen is organised by house,
+`Ctrl+B` names the allies around the cursor, and the screen after a battle now
+reads everything a sighted player sees on it. Saves remain compatible with 1.4.
+
+### The map sonar starts off, and Ctrl+S switches it
+
+In 1.4 the map started pinging the moment a campaign loaded. Now it waits to
+be asked: `Ctrl+S` on the map switches the whole sonar on or off, and the same
+switch heads the **Map sonar** screen in `Ctrl+F1`, whose entry also tells you
+whether it is on. The switches and cadences for each kind of ping are still
+there underneath.
+
+`L` does not depend on it. The list keeps naming what is around you, with its
+own short cue, whether the pings are running or not.
+
+If you are coming from 1.4, press `Ctrl+S` once on the map to hear it again.
+
+### Your settings are remembered
+
+Everything chosen in `Ctrl+F1` used to last only until the game closed. Now it
+is kept: the battlefield feedback, the hit chance and roll, the map sonar's
+switch, and each kind of ping with its cadence. The settings belong to you, not
+to a campaign, so loading an old save never changes them.
+
+### The sound tutorial teaches the map
+
+The tutorial in `Ctrl+F1` used to stop at the battlefield. It now ends with the
+map's six sounds: a settlement, a camp or ruin, an allied party, a hostile
+party, your own company while the map explorer is away from it, and the cue
+that places the row you choose in the `L` list. Each plays exactly as it does
+on the map, and you can listen to them with the map sonar switched off.
+
+### Contracts say who pays and how hard they are
+
+A sighted player reads two things off every contract before opening it: the
+banner of whoever is paying, and the skulls that rate its difficulty. Both are
+now said after the contract's name in the town's list, and the contract's own
+screens say the skulls after their title. The contract you are already on says
+neither, as on screen.
+
+### The factions screen is organised by house
+
+The factions screen used to read every faction one after another, motto,
+description and members included. It is now split into sections with
+`Page Up` and `Page Down`: noble houses, settlements and, when the campaign has
+them, city states. Each row is one faction and how it stands with you. A
+settlement names the house that rules it, which the game otherwise only shows
+as a banner on the map, and a house says how much it rules.
+
+`V` opens what the game keeps in its side panel or behind the mouse: motto,
+description, members with their titles, the places a house rules with how
+their people feel about you, who rules a settlement, and the latest reasons the
+relation went up or down. The renown row also says the figure the game shows
+when you hover over it.
+
+### In battle: allies around the cursor, and quieter rolls
+
+`Ctrl+B` lists the allies standing next to the cursor's hex, each with his
+weapon and clock direction: the companion of `Shift+B`, which lists the
+enemies. Between them they cover everyone, so nothing is missed and nothing is
+named twice. The man whose turn it is is left out.
+
+`Ctrl+F1` has a new switch, **Hit chance and roll**, for players who only want
+to hear whether an attack hit. With it off, the combat log drops the numbers,
+and each blow of a multi-hit attack is still said on its own.
+
+### The screen after a battle says everything on it
+
+Each brother now says all four figures the game shows: kills, experience,
+damage dealt and damage received. He also names any injury he took in the
+fight, such as a broken nose or a cut arm.
+
+`V` on a brother walks everything a sighted player can hover on his card: his
+full portrait card, the level-up and light-wound marks with the days left to
+heal, each injury and what it does, and each figure, with the damage split into
+hitpoints and armour. `V` again goes back to the list.
+
+The fallen are now said once, at the top, each with his figures. They used to
+be named twice, the second time as if they had survived.
+
+After a retreat or a defeat the list no longer offers loot you cannot take: it
+says once that the battle yields none. And the exit button is called **Leave**,
+as on screen.
+
+### Fixed: V and Enter in the B list
+
+If `L` had just pointed at something, opening the `B` list did not let go of
+it: `V` described the radar's row instead of the place under the `B` cursor,
+and `Enter` set off towards it. The open list now owns both keys.
+
+### Installing over 1.4
+
+Run `install.bat` from this release; it replaces the files installed by 1.4.
+Saved games are never touched, and `uninstall.bat` still leaves the game as it
+came.
+
 ## 1.4.1
 
 A small addition to 1.4: recruits now say what they are wearing. Nothing else

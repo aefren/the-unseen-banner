@@ -246,8 +246,8 @@ is the world map's own audio (see below); it says whether the sonar is on, and
 opens a screen whose first switch turns it on and off (the same as `Ctrl+S` on
 the map) and whose other rows tune each kind of ping. It is independent of the
 first setting, which is about the battlefield only. The fourth opens a sound
-tutorial that plays each cue on its own, so the battlefield's sounds can be
-learned away from a battle: Up and Down walk them, Space plays the focused one.
+tutorial that plays each cue on its own, so the battlefield's and the map's
+sounds can be learned away from a battle or the map: Up and Down walk them, Space plays the focused one.
 Every choice made in this window is remembered when the game closes, and stays
 the same whichever campaign you load. The same settings also appear in MSU's own
 Mod Settings screen, which is not accessible; there is no need to open it.
@@ -595,6 +595,7 @@ the button.
 | Tab | Turn order for the round; each enemy is named with the weapon it carries |
 | B | Visible enemies sorted by distance, with range and each enemy's equipped weapon |
 | Shift+B | Enemies adjacent to the cursor tile, each with its equipped weapon and clock direction (would I be surrounded if I moved there?) |
+| Ctrl+B | Allies adjacent to the cursor tile, each with its equipped weapon and clock direction; the active man is left out |
 | Number row / numpad | Use skill 1-10 (the game's native shortcut) |
 | C / I | Character sheet (see above) |
 | R | End round (native; its confirmation dialog is navigable) |
@@ -702,9 +703,9 @@ and Escape retreats when the encounter allows it.
 
 | Key | Action |
 |---|---|
-| Up / Down / Home / End | Walk the outcome, casualties, survivors and loot |
+| Up / Down / Home / End | Walk the outcome, the fallen, the survivors (kills, XP, damage dealt and received, injuries) and loot |
 | Enter | Activate the focused button, or take exactly the focused loot item |
-| V | Read the focused loot item's native tooltip |
+| V | On a brother, walk every tooltip of his card (portrait, level up, wounds, each injury, the four figures; V again goes back). On a loot item, read its native tooltip |
 | L | Loot everything |
 | R | Repeat the current row |
 
