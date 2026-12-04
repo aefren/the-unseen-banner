@@ -15209,9 +15209,12 @@
 			this.m.CanLoot = info.loot;
 		}
 
-		// Casualties are not in vanilla's statistics panel, which only contains
-		// survivors. Give each fallen brother a row so a long death toll never turns
-		// into one uninterruptible announcement.
+		// Vanilla's statistics panel lists the fallen too, greyed out after the
+		// living (gatherBrothers extends CombatResultRoster with the casualty
+		// roster). They are spoken first, each in its own row with the statistics
+		// the panel shows for them, and skipped in the survivor rows below so no
+		// brother is read twice. One row per death keeps a long death toll
+		// interruptible.
 		local casualties = ::Tactical.getCasualtyRoster().getAll();
 		local deadCount = 0;
 		if (casualties != null)
@@ -15219,7 +15222,9 @@
 			foreach( c in casualties )
 			{
 				if (c == null) continue;
-				result.push(this.item("combat.result.casualty", c.getName()));
+				local cs = c.getCombatStats();
+				result.push(this.item("combat.result.casualty", c.getName(), "" + cs.Kills,
+					"" + cs.XPGained + "|" + this.damageDealt(cs) + "|" + this.damageReceived(cs)));
 				deadCount += 1;
 			}
 		}
@@ -15228,8 +15233,9 @@
 			result.push(this.item("combat.result.casualties.none"));
 		}
 
-		// Per-survivor statistics mirror the panel: name, kills, XP, plus whether
-		// the brother levelled up or came out wounded. One brother is one row.
+		// Per-survivor statistics mirror the panel: name, kills, damage dealt, XP,
+		// damage received, plus whether the brother levelled up or came out
+		// wounded. One brother is one row.
 		result.push(this.item("combat.result.stats.heading"));
 		local roster = ::Tactical.CombatResultRoster;
 		local statCount = 0;
@@ -15237,12 +15243,13 @@
 		{
 			foreach( bro in roster )
 			{
-				if (bro == null) continue;
+				if (bro == null || !bro.isAlive()) continue;
 				local cs = bro.getCombatStats();
 				local level = bro.isLeveled() ? "1" : "0";
 				local wound = bro.getDaysWounded() > 0 ? "1" : "0";
 				result.push(this.item("combat.result.stat", bro.getName(), "" + cs.Kills,
-					"" + cs.XPGained + "|" + level + "|" + wound));
+					"" + cs.XPGained + "|" + level + "|" + wound
+					+ "|" + this.damageDealt(cs) + "|" + this.damageReceived(cs)));
 				statCount += 1;
 			}
 		}
@@ -15264,7 +15271,15 @@
 			}
 		}
 
-		if (lootCount == 0)
+		// The game gathers the battlefield's items even after a retreat or a defeat,
+		// and only disables the Loot tab. Offering those items would invite an
+		// Enter that can never succeed, so a loot-less outcome gets one row that
+		// says so instead of the pile.
+		if (!this.m.CanLoot)
+		{
+			result.push(this.item("combat.result.loot.locked"));
+		}
+		else if (lootCount == 0)
 		{
 			result.push(this.item("combat.result.loot.none"));
 		}
@@ -15302,8 +15317,21 @@
 				: "combat.result.button.lootall";
 			result.push(this.item(lootButton, "", "", "", "lootall"));
 		}
-		result.push(this.item("combat.result.button.continue", "", "", "", "continue"));
+		// The screen labels this button "Leave" whenever pressing it exits: with
+		// the Loot tab disabled, and on the Loot tab itself. Our list already holds
+		// the loot, so the button here always exits and always carries that label.
+		result.push(this.item("combat.result.button.leave", "", "", "", "continue"));
 		this.m.Items = result;
+	},
+	// The panel's two damage figures are hitpoint and armour damage summed, as
+	// convertStatisticsEntityToUIData does.
+	function damageDealt(_cs)
+	{
+		return "" + (_cs.DamageDealtHitpoints + _cs.DamageDealtArmor);
+	},
+	function damageReceived(_cs)
+	{
+		return "" + (_cs.DamageReceivedHitpoints + _cs.DamageReceivedArmor);
 	},
 	function move(_direction)
 	{

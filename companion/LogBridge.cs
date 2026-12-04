@@ -303,6 +303,7 @@ namespace TheUnseenBanner.Companion
                         texto, valor, detalle),
                     "tooltip.detail" => ComposeTooltipDetail(texto, valor, detalle),
                     "combat.result.stat" => ComposeResultStat(texto, valor, detalle),
+                    "combat.result.casualty" => ComposeResultCasualty(texto, valor, detalle),
                     "combat.result.loot.item" => ComposeResultLootItem(texto, valor, detalle),
                     "world.town.screen" => ComposeTownScreen(texto, valor),
                     "world.town.arena.closed" => L10n.F("world.town.arena." + valor, texto),
@@ -3570,15 +3571,30 @@ namespace TheUnseenBanner.Companion
         }
 
         /// <summary>Compose one survivor row in the navigable post-combat result
-        /// list. detail packs "xp|leveled|wounded", with the flags as 1 or 0.</summary>
+        /// list. detail packs "xp|leveled|wounded|damageDealt|damageReceived",
+        /// with the flags as 1 or 0.</summary>
         private static string ComposeResultStat(string name, string kills, string detail)
         {
             string[] p = detail.Split('|');
             string xp = p.Length > 0 ? p[0] : "0";
-            string entry = L10n.F("combat.result.stats.entry", name, kills, xp);
+            string dealt = p.Length > 3 ? p[3] : "0";
+            string received = p.Length > 4 ? p[4] : "0";
+            string entry = L10n.F("combat.result.stats.entry", name, kills, xp, dealt, received);
             if (p.Length > 1 && p[1] == "1") entry += ", " + L10n.T("combat.result.stats.leveled");
             if (p.Length > 2 && p[2] == "1") entry += ", " + L10n.T("combat.result.stats.wounded");
             return entry + ".";
+        }
+
+        /// <summary>Compose one fallen brother's row with the statistics the panel
+        /// still shows for him. detail packs "xp|damageDealt|damageReceived".</summary>
+        private static string ComposeResultCasualty(string name, string kills, string detail)
+        {
+            string[] p = detail.Split('|');
+            return L10n.F("combat.result.casualty", name,
+                kills.Length > 0 ? kills : "0",
+                p.Length > 0 && p[0].Length > 0 ? p[0] : "0",
+                p.Length > 1 ? p[1] : "0",
+                p.Length > 2 ? p[2] : "0");
         }
 
         /// <summary>Compose one loot row on the post-combat screen. detail packs

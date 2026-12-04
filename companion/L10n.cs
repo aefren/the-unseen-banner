@@ -702,11 +702,11 @@ namespace TheUnseenBanner.Companion
             ["combat.mood.6"] = "Euphoric",
             // Post-combat result screen (phase 3.6).
             ["combat.result.screen"] = "{0}. Use Up and Down to review the results and buttons.",
-            ["combat.result.casualty"] = "Fallen: {0}.",
+            ["combat.result.casualty"] = "Fallen: {0}. {1} kills, {2} XP, {3} damage dealt, {4} damage received.",
             ["combat.result.casualties.none"] = "No fallen brothers.",
             ["combat.result.stats.heading"] = "Statistics.",
             ["combat.result.stats.none"] = "No survivor statistics.",
-            ["combat.result.stats.entry"] = "{0}: {1} kills, {2} XP",
+            ["combat.result.stats.entry"] = "{0}: {1} kills, {2} XP, {3} damage dealt, {4} damage received",
             ["combat.result.stats.leveled"] = "leveled up",
             ["combat.result.stats.wounded"] = "wounded",
             ["combat.result.loot.heading"] = "Loot: {1} items. {2} free stash slots.",
@@ -726,7 +726,7 @@ namespace TheUnseenBanner.Companion
             ["combat.result.loot.partial"] = "Stash full. Some loot was left behind.",
             ["combat.result.button.lootall"] = "Loot all items, button.",
             ["combat.result.button.lootall.disabled"] = "Loot all items, button, unavailable.",
-            ["combat.result.button.continue"] = "Continue, button.",
+            ["combat.result.button.leave"] = "Leave, button.",
             // World encounter dialog. Enemy labels and retreat wording are the
             // game's live values; framing, controls and the formation action live here.
             ["world.combat.dialog.title.prepare"] = "Prepare for combat.",
