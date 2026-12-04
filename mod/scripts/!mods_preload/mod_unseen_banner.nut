@@ -16383,7 +16383,18 @@
 		{ id = "morale.steady", relation = "ally", timing = "none", position = "0|0|level|0|3" },
 		{ id = "morale.wavering", relation = "ally", timing = "none", position = "0|0|level|0|2" },
 		{ id = "morale.breaking", relation = "ally", timing = "none", position = "0|0|level|0|1" },
-		{ id = "morale.fleeing", relation = "ally", timing = "none", position = "0|0|level|0|0" }
+		{ id = "morale.fleeing", relation = "ally", timing = "none", position = "0|0|level|0|0" },
+		// The map sonar's categories, in the order of its own Ctrl+F1 screen, then the
+		// radar's focus cue. Each plays
+		// its category's recorded cue once, dead ahead of the listener at its natural
+		// pitch, through the same mixer and gain the ambient scene uses.
+		{ id = "world.settlement", world = "settlement" },
+		{ id = "world.location", world = "location" },
+		{ id = "world.allied", world = "allied" },
+		{ id = "world.hostile", world = "hostile" },
+		{ id = "world.company", world = "company" },
+		// Not a scene category: the cue that places the row L has just focused.
+		{ id = "world.selected", world = "selected" }
 	],
 	function isActive()
 	{
@@ -16593,6 +16604,14 @@
 	{
 		if (this.m.Screen != "tutorial") return;
 		local cue = this.Cues[this.m.CueIndex];
+		if ("world" in cue)
+		{
+			// The radar's one-shot channel, told which category's cue to place. It
+			// plays whether or not the map sonar is switched on, for the same reason
+			// the combat cues ignore the feedback mode.
+			::UnseenBanner.sendMessage("sonar", "0/0/" + cue.world, "world.cue");
+			return;
+		}
 		::UnseenBanner.sendMessage("sonar", cue.relation, "combat.sonar",
 			cue.timing, cue.position);
 	},

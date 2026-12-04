@@ -522,7 +522,10 @@ namespace TheUnseenBanner.Companion
         /// replaces its own cue instead of stacking a dozen of them. Only the cue is
         /// dropped, never the scene pings playing around it.</summary>
         /// <param name="position">"dx/dy" in whole tiles from the sonar's origin,
-        /// positive east and north — the same frame the scene elements use.</param>
+        /// positive east and north — the same frame the scene elements use. An
+        /// optional third field names a scene category ("dx/dy/hostile") whose cue is
+        /// played instead of the selected one: the Ctrl+F1 sound tutorial auditions
+        /// the map's sounds this way, through the same mixer and gain as the scene.</param>
         internal static void PlayCue(string position)
         {
             string[] parts = position.Split('/');
@@ -533,9 +536,17 @@ namespace TheUnseenBanner.Companion
                 CultureInfo.InvariantCulture, out int dy)) return;
             if (dx is < -512 or > 512 || dy is < -512 or > 512) return;
 
+            string key = "selected";
+            if (parts.Length > 2)
+            {
+                if (parts[2] != "selected" && Array.IndexOf(CategoryNames, parts[2]) < 0)
+                    return;
+                key = parts[2];
+            }
+
             lock (Sync)
             {
-                if (!_ready || !Samples.ContainsKey("selected")) return;
+                if (!_ready || !Samples.ContainsKey(key)) return;
                 // Set before the mixer is armed, because the thread reads it on its very
                 // first block to decide whether it has anything to stay alive for.
                 _lastCue = DateTime.UtcNow;
@@ -551,11 +562,11 @@ namespace TheUnseenBanner.Companion
             lock (Sync)
             {
                 if (!_ready) return;
-                if (!Samples.TryGetValue("selected", out double[]? sample)) return;
+                if (!Samples.TryGetValue(key, out double[]? sample)) return;
 
                 // Last focus wins: drop our own previous cue and nothing else.
                 Voices.RemoveAll(v => v.IsCue);
-                Spawn("selected", sample,
+                Spawn(key, sample,
                     new Element(dx, dy, Math.Sqrt(dx * (double)dx + dy * (double)dy)),
                     0, true);
             }
