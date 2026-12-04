@@ -15139,7 +15139,9 @@
 	m = {
 		Items = null,
 		ItemIndex = 0,
-		CanLoot = false
+		CanLoot = false,
+		DetailMode = false,
+		DetailIndex = 0
 	},
 	Keys = {
 		[49] = "up",
@@ -15147,9 +15149,18 @@
 		[45] = "home",
 		[44] = "end",
 		[39] = "activate", // enter -> activate the focused button or loot the focused item
-		[32] = "inspect",  // v -> read the focused loot item's native tooltip
+		[32] = "inspect",  // v -> native tooltips of the focused brother or loot item
 		[22] = "lootall",  // l -> retain the direct loot-all shortcut
 		[28] = "repeat"    // r -> repeat the focused row
+	},
+	// The native tooltip ids the statistics panel binds on each brother's card.
+	StatTooltips = {
+		LeveledUp = "tactical-combat-result-screen.statistics-panel.LeveledUp",
+		DaysWounded = "tactical-combat-result-screen.statistics-panel.DaysWounded",
+		Kills = "tactical-combat-result-screen.statistics-panel.KillsValue",
+		DamageDealt = "tactical-combat-result-screen.statistics-panel.DamageDealtValue",
+		XP = "tactical-combat-result-screen.statistics-panel.XPReceivedValue",
+		DamageReceived = "tactical-combat-result-screen.statistics-panel.DamageReceivedValue"
 	},
 	function handles(_code)
 	{
@@ -15160,8 +15171,11 @@
 		this.m.Items = null;
 		this.m.ItemIndex = 0;
 		this.m.CanLoot = false;
+		this.m.DetailMode = false;
+		this.m.DetailIndex = 0;
 	},
-	function item(_cat, _texto = "", _valor = "", _detalle = "", _action = null, _payload = null)
+	function item(_cat, _texto = "", _valor = "", _detalle = "", _action = null, _payload = null,
+		_details = null)
 	{
 		return {
 			cat = _cat,
@@ -15169,8 +15183,46 @@
 			valor = _valor,
 			detalle = _detalle,
 			action = _action,
-			payload = _payload
+			payload = _payload,
+			details = _details == null ? [] : _details
 		};
+	},
+	// The fresh injuries vanilla draws over the portrait (queryFreshInjuries):
+	// the skills themselves, for their names and their tooltips.
+	function freshInjuries(_bro)
+	{
+		local ret = [];
+		foreach( inj in _bro.getSkills().query(::Const.SkillType.Injury) )
+		{
+			if (inj.isFresh()) ret.push(inj);
+		}
+		return ret;
+	},
+	// Every tooltip a sighted player can hover on one brother's card, in the
+	// card's own order: portrait, the overlays on it (level up, light wounds,
+	// injuries), then the four figures. The fallen keep only the portrait and the
+	// figures, matching the survivor-only flags spoken in their row.
+	function broDetails(_bro, _alive, _injuries)
+	{
+		local id = _bro.getID();
+		local t = this.StatTooltips;
+		local ret = [ { contentType = "roster-entity", entityId = id } ];
+		if (_alive)
+		{
+			if (_bro.isLeveled())
+				ret.push({ contentType = "ui-element", entityId = id, elementId = t.LeveledUp });
+			if (_bro.getDaysWounded() > 0)
+				ret.push({ contentType = "ui-element", entityId = id, elementId = t.DaysWounded });
+			foreach( inj in _injuries )
+			{
+				ret.push({ contentType = "status-effect", entityId = id, statusEffectId = inj.getID() });
+			}
+		}
+		ret.push({ contentType = "ui-element", entityId = id, elementId = t.Kills });
+		ret.push({ contentType = "ui-element", entityId = id, elementId = t.DamageDealt });
+		ret.push({ contentType = "ui-element", entityId = id, elementId = t.XP });
+		ret.push({ contentType = "ui-element", entityId = id, elementId = t.DamageReceived });
+		return ret;
 	},
 	function open(_screen)
 	{
@@ -15188,7 +15240,20 @@
 		if (screen == null) return;
 
 		local what = this.Keys[_code];
-		if (what == "up" || what == "down" || what == "home" || what == "end") this.move(what);
+		local isMove = what == "up" || what == "down" || what == "home" || what == "end";
+
+		// Inside a brother's tooltips, the arrows walk them, R re-reads the current
+		// one and V backs out to the row. Any other key backs out first and then
+		// acts on the row as usual.
+		if (this.m.DetailMode)
+		{
+			if (isMove) { this.moveDetail(what); return; }
+			if (what == "repeat") { this.showDetail(); return; }
+			this.leaveDetails();
+			if (what == "inspect") { this.announceItem(); return; }
+		}
+
+		if (isMove) this.move(what);
 		else if (what == "activate") this.activate(screen);
 		else if (what == "inspect") this.inspect();
 		else if (what == "lootall") this.lootAll(screen);
@@ -15197,6 +15262,8 @@
 	function buildItems(_screen)
 	{
 		local result = [];
+		this.m.DetailMode = false;
+		this.m.DetailIndex = 0;
 
 		// Outcome first, as the game's own sentence ("Victory. The enemy was
 		// destroyed in 3 rounds"), plus the short navigation hint spoken once.
@@ -15224,7 +15291,8 @@
 				if (c == null) continue;
 				local cs = c.getCombatStats();
 				result.push(this.item("combat.result.casualty", c.getName(), "" + cs.Kills,
-					"" + cs.XPGained + "|" + this.damageDealt(cs) + "|" + this.damageReceived(cs)));
+					"" + cs.XPGained + "|" + this.damageDealt(cs) + "|" + this.damageReceived(cs),
+					null, null, this.broDetails(c, false, [])));
 				deadCount += 1;
 			}
 		}
@@ -15234,8 +15302,9 @@
 		}
 
 		// Per-survivor statistics mirror the panel: name, kills, damage dealt, XP,
-		// damage received, plus whether the brother levelled up or came out
-		// wounded. One brother is one row.
+		// damage received, plus whether the brother levelled up, came out wounded
+		// and which fresh injuries he took (named by the game; ';' separates them
+		// in the packed field). One brother is one row; V walks its tooltips.
 		result.push(this.item("combat.result.stats.heading"));
 		local roster = ::Tactical.CombatResultRoster;
 		local statCount = 0;
@@ -15247,9 +15316,18 @@
 				local cs = bro.getCombatStats();
 				local level = bro.isLeveled() ? "1" : "0";
 				local wound = bro.getDaysWounded() > 0 ? "1" : "0";
+				local injuries = this.freshInjuries(bro);
+				local injuryNames = "";
+				foreach( i, inj in injuries )
+				{
+					if (i > 0) injuryNames += ";";
+					injuryNames += inj.getName();
+				}
 				result.push(this.item("combat.result.stat", bro.getName(), "" + cs.Kills,
 					"" + cs.XPGained + "|" + level + "|" + wound
-					+ "|" + this.damageDealt(cs) + "|" + this.damageReceived(cs)));
+					+ "|" + this.damageDealt(cs) + "|" + this.damageReceived(cs)
+					+ "|" + injuryNames,
+					null, null, this.broDetails(bro, true, injuries)));
 				statCount += 1;
 			}
 		}
@@ -15350,13 +15428,57 @@
 	{
 		if (this.m.Items == null || this.m.Items.len() == 0) return;
 		local it = this.m.Items[this.m.ItemIndex];
+		local detailCount = it.action == "loot" ? "1"
+			: (it.details.len() > 0 ? "" + it.details.len() : null);
 		::UnseenBanner.sendMessage("interrupt", it.texto, it.cat, it.valor, it.detalle,
-			null, it.action == "loot" ? "1" : null);
+			null, detailCount);
+	},
+	// V on a brother enters his tooltips as a nested list, the same contract as
+	// the character sheet: arrows walk them, V again returns to the row.
+	function enterDetails()
+	{
+		this.m.DetailIndex = 0;
+		this.m.DetailMode = true;
+		this.showDetail();
+	},
+	function leaveDetails()
+	{
+		this.m.DetailMode = false;
+		this.m.DetailIndex = 0;
+		::UnseenBanner.TooltipNav.hide();
+	},
+	function moveDetail(_direction)
+	{
+		if (this.m.Items == null || this.m.Items.len() == 0) return;
+		local details = this.m.Items[this.m.ItemIndex].details;
+		if (details.len() == 0) return;
+		if (_direction == "up") this.m.DetailIndex -= 1;
+		else if (_direction == "down") this.m.DetailIndex += 1;
+		else if (_direction == "home") this.m.DetailIndex = 0;
+		else this.m.DetailIndex = details.len() - 1;
+
+		if (this.m.DetailIndex < 0) this.m.DetailIndex = 0;
+		if (this.m.DetailIndex >= details.len()) this.m.DetailIndex = details.len() - 1;
+		this.showDetail();
+	},
+	function showDetail()
+	{
+		if (this.m.Items == null || this.m.Items.len() == 0) return;
+		local it = this.m.Items[this.m.ItemIndex];
+		if (it.details.len() == 0) return;
+		if (this.m.DetailIndex < 0 || this.m.DetailIndex >= it.details.len()) this.m.DetailIndex = 0;
+		::UnseenBanner.TooltipNav.show(it.details[this.m.DetailIndex],
+			this.m.DetailIndex + 1, it.details.len(), it.cat);
 	},
 	function inspect()
 	{
 		if (this.m.Items == null || this.m.Items.len() == 0) return;
 		local it = this.m.Items[this.m.ItemIndex];
+		if (it.details.len() > 0)
+		{
+			this.enterDetails();
+			return;
+		}
 		if (it.action != "loot" || it.payload == null)
 		{
 			::UnseenBanner.TooltipNav.onTooltipUnavailable();

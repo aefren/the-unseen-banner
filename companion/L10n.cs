@@ -709,6 +709,7 @@ namespace TheUnseenBanner.Companion
             ["combat.result.stats.entry"] = "{0}: {1} kills, {2} XP, {3} damage dealt, {4} damage received",
             ["combat.result.stats.leveled"] = "leveled up",
             ["combat.result.stats.wounded"] = "wounded",
+            ["combat.result.stats.injuries"] = "injured: {0}",
             ["combat.result.loot.heading"] = "Loot: {1} items. {2} free stash slots.",
             ["combat.result.loot.heading.one"] = "Loot: 1 item. {2} free stash slots.",
             // Loot rows: name, the game's own category line, condition and value, so

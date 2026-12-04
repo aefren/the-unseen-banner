@@ -3571,8 +3571,8 @@ namespace TheUnseenBanner.Companion
         }
 
         /// <summary>Compose one survivor row in the navigable post-combat result
-        /// list. detail packs "xp|leveled|wounded|damageDealt|damageReceived",
-        /// with the flags as 1 or 0.</summary>
+        /// list. detail packs "xp|leveled|wounded|damageDealt|damageReceived|injuries",
+        /// with the flags as 1 or 0 and the game's injury names separated by ';'.</summary>
         private static string ComposeResultStat(string name, string kills, string detail)
         {
             string[] p = detail.Split('|');
@@ -3582,6 +3582,13 @@ namespace TheUnseenBanner.Companion
             string entry = L10n.F("combat.result.stats.entry", name, kills, xp, dealt, received);
             if (p.Length > 1 && p[1] == "1") entry += ", " + L10n.T("combat.result.stats.leveled");
             if (p.Length > 2 && p[2] == "1") entry += ", " + L10n.T("combat.result.stats.wounded");
+            if (p.Length > 5 && p[5].Length > 0)
+            {
+                string injuries = string.Join(", ",
+                    p[5].Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+                if (injuries.Length > 0)
+                    entry += ", " + L10n.F("combat.result.stats.injuries", injuries);
+            }
             return entry + ".";
         }
 
