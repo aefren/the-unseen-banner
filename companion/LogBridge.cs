@@ -163,6 +163,8 @@ namespace TheUnseenBanner.Companion
                     "combat.enemies" => ComposeEnemies(texto, valor),
                     "combat.engaged" => ComposeEngaged(texto, valor),
                     "combat.neighbours" => ComposeNeighbours(texto, valor),
+                    "combat.area" => ComposeArea(texto, valor, detalle),
+                    "combat.factors" => ComposeFactors(texto, valor, detalle),
                     "combat.skills" => ComposeSkills(texto, valor),
                     "combat.inspect" => ComposeInspect(texto, valor, detalle, cadaver, arma),
                     "combat.inspect.menu.screen" => L10n.F(categoria,
@@ -1855,7 +1857,105 @@ namespace TheUnseenBanner.Companion
             // A legal target the skill can report no chance for keeps quiet: the
             // player learns it is legal by hearing no refusal.
             string hitText = parts.Length > targetIndex + 1 ? parts[targetIndex + 1] : "-";
-            return int.TryParse(hitText, out int hit) ? L10n.F("tile.target.hit", hit) : "";
+            string hitClause = int.TryParse(hitText, out int hit)
+                ? L10n.F("tile.target.hit", hit) : "";
+
+            // What else the attack reaches comes right after the hit chance: it is
+            // the other half of the decision to strike here.
+            string reach = ComposeReach(
+                parts.Length > targetIndex + 2 ? parts[targetIndex + 2] : "-");
+            if (reach.Length == 0) return hitClause;
+            return hitClause.Length > 0 ? hitClause + " " + reach : reach;
+        }
+
+        /// <summary>The reach clause of the target preview, from the mod's
+        /// "kind:enemies:allies". kind "aoe" is an area attack and counts what it
+        /// strikes; "lof" is a ranged shot and counts the units it can go astray
+        /// into. Allies are named first because they are the risk. A shot with
+        /// nobody in the way says nothing; an area that strikes nobody says so,
+        /// since that too changes whether the attack is worth its action points.
+        /// </summary>
+        private static string ComposeReach(string packed)
+        {
+            string[] f = packed.Split(':');
+            if (f.Length < 3) return "";
+            if (!int.TryParse(f[1], out int enemies) || !int.TryParse(f[2], out int allies))
+                return "";
+
+            var counts = new List<string>();
+            if (allies > 0)
+                counts.Add(allies == 1
+                    ? L10n.T("tile.reach.allies.one")
+                    : L10n.F("tile.reach.allies", allies));
+            if (enemies > 0)
+                counts.Add(enemies == 1
+                    ? L10n.T("tile.reach.enemies.one")
+                    : L10n.F("tile.reach.enemies", enemies));
+
+            if (f[0] == "aoe")
+                return counts.Count == 0
+                    ? L10n.T("tile.reach.aoe.none")
+                    : L10n.F("tile.reach.aoe", JoinWithAnd(counts));
+            if (f[0] == "lof" && counts.Count > 0)
+                return L10n.F("tile.reach.lof", JoinWithAnd(counts));
+            return "";
+        }
+
+        /// <summary>Ctrl+X: the hit chance on the cursor tile and the factors behind
+        /// it. text is newline-separated "mark\tfactor" lines, mark being "p" (for),
+        /// "n" (against) or "o" (an icon the game does not use, passed on as is);
+        /// the factor texts are the game's own. For first, then against, then the
+        /// rest, so each group is said once.</summary>
+        private static string ComposeFactors(string text, string hit, string skill)
+        {
+            var pro = new List<string>();
+            var con = new List<string>();
+            var other = new List<string>();
+            foreach (string line in text.Split('\n'))
+            {
+                string[] f = line.TrimEnd('\r').Split('\t');
+                if (f.Length < 2 || f[1].Length == 0) continue;
+                // The game lists a skill with a built-in accuracy bonus under its
+                // own name ("Slash", "Thrust"); heard on its own that names nothing,
+                // so it is said as what it is.
+                string factor = f[1] == skill
+                    ? L10n.T("combat.factors.skillbonus") : f[1];
+                (f[0] == "p" ? pro : f[0] == "n" ? con : other).Add(factor);
+            }
+
+            string spoken = L10n.F("combat.factors", skill, hit);
+            if (pro.Count + con.Count + other.Count == 0)
+                return spoken + " " + L10n.T("combat.factors.none");
+            if (pro.Count > 0)
+                spoken += " " + L10n.F("combat.factors.for", string.Join(", ", pro));
+            if (con.Count > 0)
+                spoken += " " + L10n.F("combat.factors.against", string.Join(", ", con));
+            if (other.Count > 0)
+                spoken += " " + L10n.F("combat.factors.other", string.Join(", ", other));
+            return spoken;
+        }
+
+        /// <summary>Shift+X: the brothers the armed skill puts at risk on the
+        /// cursor tile. text is newline-separated "name\thp\thpMax" lines, one per
+        /// ally; kind is "aoe", "lof" or "none" (no footprint at all).</summary>
+        private static string ComposeArea(string text, string kind, string skill)
+        {
+            var entries = new List<string>();
+            foreach (string line in text.Split('\n'))
+            {
+                if (line.Length == 0) continue;
+                string[] f = line.Split('\t');
+                entries.Add(f.Length >= 3
+                    ? L10n.F("combat.area.entry", f[0], f[1], f[2])
+                    : f[0]);
+            }
+
+            if (entries.Count == 0) return L10n.F("combat.area.safe", skill);
+            string list = string.Join("; ", entries);
+            string key = kind == "lof" ? "combat.area.lof" : "combat.area.aoe";
+            return entries.Count == 1
+                ? L10n.F(key + ".one", skill, list)
+                : L10n.F(key, skill, entries.Count, list);
         }
 
         /// <summary>Compose a skill-armed announcement (phase 3.3). detail is

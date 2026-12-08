@@ -10646,6 +10646,17 @@
 		[51] = "down"
 	},
 	InspectCancelKey = 41, // Escape
+	// Shift+x names the brothers the armed skill could hit on the cursor tile. X alone
+	// stays the recentre key; the shifted form gets priority in the dispatcher, the
+	// same arrangement as the quick-inspect letters above.
+	AreaKeys = {
+		[34] = true // Shift+x
+	},
+	// Ctrl+x reads why the hit chance on the cursor tile is what it is: the same
+	// for/against list the mouse tooltip hangs under the percentage.
+	FactorKeys = {
+		[34] = true // Ctrl+x
+	},
 	function handles(_code)
 	{
 		return (_code in this.DirKeys)
@@ -10660,6 +10671,14 @@
 	function handlesQuickInspect(_code, _shift)
 	{
 		return _shift && (_code in this.QuickInspectKeys);
+	},
+	function handlesArea(_code, _shift)
+	{
+		return _shift && (_code in this.AreaKeys);
+	},
+	function handlesFactors(_code, _ctrl)
+	{
+		return _ctrl && (_code in this.FactorKeys);
 	},
 	function handlesInspectMenu(_code, _shift)
 	{
@@ -10852,6 +10871,190 @@
 
 		this.m.CursorTile = scored[this.m.AllyIndex].e.getTile();
 		this.announce(_active);
+	},
+	// The tiles the mouse cursor lights up for _skill aimed at _tile, and what stands
+	// on them. Every area skill in the game draws its footprint in onTargetSelected
+	// and does nothing else there: one Highlighter.addOverlayIcon per tile, with the
+	// area icon. The base skill draws, the same way and with its own icon, the tiles
+	// that may intercept a ranged shot (getBlockedTiles, from which attackEntity later
+	// picks the one the arrow goes astray into). So instead of re-deriving fifteen
+	// shapes, the footprint is read off the drawing: for the length of one synchronous
+	// call ::Tactical answers getHighlighter() with a recorder, and the tiles it is
+	// handed are exactly the ones a sighted player sees marked. A skill another mod
+	// adds is covered the same way. Anything else such a skill might ask ::Tactical
+	// for throws inside the try, the real object is put back either way, and the
+	// result degrades to "no footprint" rather than to a broken battle.
+	//
+	// Returns null when there is no footprint (a single-target skill, an adjacent
+	// shot, a recorder failure), otherwise { kind = "aoe" | "lof", allies, enemies }
+	// with the visible, living actors on those tiles. For an area attack only what
+	// the attack can really strike counts (isAttackable, which is all the game checks
+	// — never the side, so a brother inside the swing takes it). Units hidden by the
+	// fog are left out, as the mouse leaves them out.
+	function areaOf(_skill, _tile, _active)
+	{
+		if (_skill == null || _tile == null || _active == null) return null;
+
+		local recorder = {
+			Tiles = [],
+			function addOverlayIcon( _icon, _t, _x = 0, _y = 0 )
+			{
+				this.Tiles.push({ icon = _icon, tile = _t });
+			},
+			function clearOverlayIcons()
+			{
+			}
+		};
+		local proxy = {
+			Recorder = recorder,
+			function getHighlighter()
+			{
+				return this.Recorder;
+			}
+		};
+
+		local real = ::Tactical;
+		local failed = false;
+		::Tactical = proxy;
+		try
+		{
+			_skill.onTargetSelected(_tile);
+		}
+		catch (err)
+		{
+			failed = true;
+		}
+		::Tactical = real;
+		if (failed || recorder.Tiles.len() == 0) return null;
+
+		// Classified by icon, never by elimination: a skill from another mod that
+		// draws some third marker must not be announced as a line of fire.
+		local aoeIcon = ::Const.Tactical.Settings.AreaOfEffectIcon;
+		local lofIcon = ::Const.Tactical.Settings.RangedSkillBlockedIcon;
+		local kind = null;
+		foreach (r in recorder.Tiles)
+		{
+			if (r.icon == aoeIcon) { kind = "aoe"; break; }
+			if (r.icon == lofIcon) kind = "lof";
+		}
+		if (kind == null) return null;
+		local wanted = kind == "aoe" ? aoeIcon : lofIcon;
+
+		local seen = {};
+		local allies = [];
+		local enemies = [];
+		local activeID = _active.getID();
+		foreach (r in recorder.Tiles)
+		{
+			local t = r.tile;
+			if (t == null) continue;
+			// Only the icon that defines the footprint counts. A skill that drew both
+			// kinds would otherwise mix interceptors into its blast.
+			if (r.icon != wanted) continue;
+			local key = "" + t.X + "," + t.Y;
+			if (key in seen) continue;
+			seen[key] <- true;
+			if (t.IsEmpty || !t.IsOccupiedByActor) continue;
+			local e = t.getEntity();
+			if (e == null || !::isKindOf(e, "actor")) continue;
+			if (!e.isAlive() || e.isHiddenToPlayer() || e.getID() == activeID) continue;
+			if (kind == "aoe" && !e.isAttackable()) continue;
+			if (e.isPlayerControlled() || e.isAlliedWithPlayer())
+				allies.push(e);
+			else
+				enemies.push(e);
+		}
+		return { kind = kind, allies = allies, enemies = enemies };
+	},
+	// Shift+X: who of ours the armed skill puts at risk on the cursor tile, with each
+	// one's health — the readout gives the count after the hit chance, this gives the
+	// names. One utterance, like Ctrl+B: it is never more than a handful of units.
+	function announceArea(_active, _state)
+	{
+		local skill = null;
+		if (_state != null && _state.getSelectedSkillID() != null)
+			skill = _active.getSkills().getSkillByID(_state.getSelectedSkillID());
+		if (skill == null)
+		{
+			::UnseenBanner.sendMessage("interrupt", "", "combat.area.noskill");
+			return;
+		}
+
+		local tile = this.getTile(_active);
+		if (!skill.isUsableOn(tile))
+		{
+			::UnseenBanner.sendMessage("interrupt", "", "tile.target.invalid");
+			return;
+		}
+
+		local area = this.areaOf(skill, tile, _active);
+		local kind = area == null ? "none" : area.kind;
+		local text = "";
+		if (area != null)
+		{
+			foreach (a in area.allies)
+			{
+				if (text.len() > 0) text += "\n";
+				text += a.getName() + "\t" + a.getHitpoints() + "\t" + a.getHitpointsMax();
+			}
+		}
+		::UnseenBanner.sendMessage("interrupt", text, "combat.area", kind, skill.getName());
+	},
+	// Ctrl+X: the hit chance on the cursor tile and every factor behind it. The list
+	// is skill.getHitFactors, exactly what actor.getTooltip hangs under "N% chance
+	// to hit" when the mouse hovers a target with a skill armed — localized game
+	// text, each entry marked for or against by its icon (positive/negative.png).
+	// The same gates as that tooltip: a legal target, an attackable unit the player
+	// can see. An icon some other mod invents is passed on as neither.
+	function announceFactors(_active, _state)
+	{
+		local skill = null;
+		if (_state != null && _state.getSelectedSkillID() != null)
+			skill = _active.getSkills().getSkillByID(_state.getSelectedSkillID());
+		if (skill == null)
+		{
+			::UnseenBanner.sendMessage("interrupt", "", "combat.area.noskill");
+			return;
+		}
+
+		local tile = this.getTile(_active);
+		if (!skill.isUsableOn(tile))
+		{
+			::UnseenBanner.sendMessage("interrupt", "", "tile.target.invalid");
+			return;
+		}
+
+		local e = tile.IsEmpty ? null : tile.getEntity();
+		if (e == null || !::isKindOf(e, "actor") || e.isHiddenToPlayer() || !e.isAttackable())
+		{
+			::UnseenBanner.sendMessage("interrupt", "", "combat.factors.nobody");
+			return;
+		}
+
+		local text = "";
+		local factors = null;
+		try
+		{
+			factors = skill.getHitFactors(tile);
+		}
+		catch (err)
+		{
+			factors = null;
+		}
+		if (factors != null)
+		{
+			foreach (f in factors)
+			{
+				if (f == null || !("text" in f) || f.text == null || f.text == "") continue;
+				local mark = "o";
+				if ("icon" in f && f.icon == "ui/tooltips/positive.png") mark = "p";
+				else if ("icon" in f && f.icon == "ui/tooltips/negative.png") mark = "n";
+				if (text.len() > 0) text += "\n";
+				text += mark + "\t" + f.text;
+			}
+		}
+		::UnseenBanner.sendMessage("interrupt", text, "combat.factors",
+			"" + skill.getHitchance(e), skill.getName());
 	},
 	// Three facts the tile readout used to leave to the eye, packed for the companion
 	// as "elev|zoc|kind|ap|fatigue|complete". They ride in their own protocol field
@@ -11136,7 +11339,18 @@
 				if (e != null && ::isKindOf(e, "actor") && !e.isHiddenToPlayer() && e.isAttackable())
 					hit = "" + this.m.CurrentSkill.getHitchance(e);
 			}
-			detail += "|" + targetable + "|" + hit;
+			// Third field: what else the attack reaches, as "kind:enemies:allies" —
+			// the units inside an area attack, or those standing where a ranged shot
+			// can go astray into (see areaOf). "-" when there is no footprint, which
+			// is every single-target skill, so the common case stays silent.
+			local reach = "-";
+			if (targetable == "1")
+			{
+				local area = this.areaOf(this.m.CurrentSkill, tile, _active);
+				if (area != null)
+					reach = area.kind + ":" + area.enemies.len() + ":" + area.allies.len();
+			}
+			detail += "|" + targetable + "|" + hit + "|" + reach;
 		}
 
 		// NB: the extras ride in `comparacion`, not in `contexto`. `contexto` is not a
@@ -16159,7 +16373,7 @@
 		["combat"] = ["cursor", "recenter", "enemies", "allies", "inspect",
 			"inspectlist", "quickequipment", "quickeffects", "skills", "quickstats",
 			"quickbags", "quickarmor", "act", "pickup", "status", "turnorder",
-			"unitturn", "threats", "adjacent", "neighbours",
+			"unitturn", "threats", "adjacent", "neighbours", "area", "factors",
 			"hotkeys", "sheet", "endround", "wait"],
 		["combat.sheet"] = ["move", "details", "equip", "switch", "close"],
 		["combat.inspect"] = ["move", "details", "close"],
@@ -19254,11 +19468,13 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		local isInspectMenuKey = ::UnseenBanner.TileCursor.handlesInspectMenu(code, shift);
 		local isInspectKey = ::UnseenBanner.TileCursor.handlesInspect(code);
 		local isQuickInspectKey = ::UnseenBanner.TileCursor.handlesQuickInspect(code, shift);
+		local isAreaKey = ::UnseenBanner.TileCursor.handlesArea(code, shift);
+		local isFactorsKey = ::UnseenBanner.TileCursor.handlesFactors(code, ctrl);
 		local isActKey = ::UnseenBanner.Combat.handles(code);
 		local isReadoutKey = ::UnseenBanner.Readout.handles(code);
 		local isGroundKey = ::UnseenBanner.GroundPickup.handles(code);
 		if ((isCursorKey || isInspectMenuKey || isInspectKey || isQuickInspectKey
-				|| isActKey || isReadoutKey
+				|| isAreaKey || isFactorsKey || isActKey || isReadoutKey
 				|| isGroundKey)
 			&& !this.isInLoadingScreen()
 			&& !this.isBattleEnded()
@@ -19282,6 +19498,10 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 					{
 						if (isQuickInspectKey)
 							::UnseenBanner.TileCursor.announceQuickInspect(code, active);
+						else if (isFactorsKey)
+							::UnseenBanner.TileCursor.announceFactors(active, this);
+						else if (isAreaKey)
+							::UnseenBanner.TileCursor.announceArea(active, this);
 						else if (isCursorKey)
 							::UnseenBanner.TileCursor.onKey(code, active,
 								this.Tactical.Entities, shift, this);

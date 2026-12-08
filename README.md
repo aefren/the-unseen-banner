@@ -69,7 +69,8 @@ before starting a serious campaign:
 - ✅ **Tactical combat.** The most complete part: tile cursor with terrain,
   height, enemy zone of control and what a step there would cost in action
   points and fatigue, occupants, corpses and ground items, skills with valid
-  targets and hit chance, spoken combat log, brother status, turn order, enemy and ally cycling,
+  targets, hit chance and its reasons, who an area attack or a stray shot would
+  reach, spoken combat log, brother status, turn order, enemy and ally cycling,
   character sheet with in-battle equipment changes, retreat dialogs, and a
   result screen where loot can be taken piece by piece.
 - ✅ **Before the battle**: the encounter report, the native engage/retreat
@@ -578,6 +579,8 @@ the button.
 |---|---|
 | Q W E / A S D | Move the tile cursor to the 6 neighbours (Q=NW, W=N, E=NE, A=SW, S=S, D=SE); visible units are announced with health and morale |
 | X | Recenter the cursor on the active brother |
+| Ctrl+X | With a skill armed: the hit chance on the cursor tile and why — every factor the mouse tooltip lists for and against it (height, surrounded, shield, distance, line of fire…) |
+| Shift+X | With a skill armed: the allies the attack on the cursor tile could hit — inside an area attack, or in the way of a ranged shot — each with current/maximum health |
 | Z / Shift+Z | Cycle living, visible enemies by distance (Z farther, Shift+Z nearer); an armed enemy is named with its weapon |
 | H / Shift+H | Cycle living allies by distance, excluding the active brother |
 | V | Inspect the unit under the cursor: identity, health, morale, armour, equipment, effects and when it acts; an armed enemy is named with its weapon |
@@ -666,7 +669,13 @@ it alone — "62 percent to hit" before the ground, the unit and everything else
 the hex — because it is the one number the skill was armed to ask about, and the
 rest is what you interrupt through once you have heard it. A tile that cannot be
 targeted says so, and says it first; a legal target the skill can report no chance
-for stays quiet, and you learn it is legal by hearing no refusal. `G` uses the
+for stays quiet, and you learn it is legal by hearing no refusal. Right after the
+hit chance comes what else the attack reaches: an area attack such as Swing,
+Round Swing, Split or a bomb says how many allies and enemies it would affect —
+"Affects 1 ally and 2 enemies", because these attacks do not spare your own men — and
+a ranged shot says who stands where the arrow could go astray, "In the line of
+fire: 1 ally". `Shift+X` names those allies with their health, and `Ctrl+X`
+reads the reasons behind the hit chance. `G` uses the
 skill there, and the walking cost steps aside, since the question has already been
 answered. Arming and cancelling a skill are both announced.
 
@@ -740,7 +749,8 @@ in the real game.
 - **Phase 3 — Tactical combat.** Spoken combat log; tile cursor with terrain,
   occupants, corpses, recoverable ground items, height, zone of control and the
   cost of walking there; keyboard pickup from the active brother's tile;
-  enemy and ally cycling; skills with valid targets and hit chance; on-demand
+  enemy and ally cycling; skills with valid targets, hit chance and its reasons, and who an
+  area attack or a stray shot would reach; on-demand
   readouts; adjacency by clock direction; turn and round announcements;
   in-battle equipment changes; retreat and confirmation dialogs; result screen
   with per-item looting.

@@ -250,6 +250,34 @@ namespace TheUnseenBanner.Companion
             // chance to report says nothing rather than announcing its own legality.
             ["tile.target.invalid"] = "Not a valid target.",
             ["tile.target.hit"] = "{0} percent to hit.",
+            // What else the attack reaches, right after the hit chance: the units an
+            // area attack strikes (whatever their side), or those a ranged shot can go
+            // astray into. Allies first, because they are the risk.
+            ["tile.reach.aoe"] = "Affects {0}.",
+            ["tile.reach.aoe.none"] = "Affects no one.",
+            ["tile.reach.lof"] = "In the line of fire: {0}.",
+            ["tile.reach.allies"] = "{0} allies",
+            ["tile.reach.allies.one"] = "1 ally",
+            ["tile.reach.enemies"] = "{0} enemies",
+            ["tile.reach.enemies.one"] = "1 enemy",
+            // Shift+X: the allies the armed skill puts at risk on the cursor tile.
+            // {0} is the skill's name.
+            ["combat.area.aoe"] = "{0} affects {1} allies: {2}.",
+            ["combat.area.aoe.one"] = "{0} affects 1 ally: {1}.",
+            ["combat.area.lof"] = "{0}: {1} allies in the line of fire: {2}.",
+            ["combat.area.lof.one"] = "{0}: 1 ally in the line of fire: {1}.",
+            ["combat.area.entry"] = "{0}, health {1} of {2}",
+            ["combat.area.safe"] = "{0}: no allies at risk.",
+            ["combat.area.noskill"] = "No skill armed.",
+            // Ctrl+X: why the hit chance is what it is. The factor names are the
+            // game's own tooltip lines (Height advantage, Armed with shield...).
+            ["combat.factors"] = "{0}: {1} percent to hit.",
+            ["combat.factors.for"] = "In favour: {0}.",
+            ["combat.factors.against"] = "Against: {0}.",
+            ["combat.factors.other"] = "Also: {0}.",
+            ["combat.factors.none"] = "No modifiers.",
+            ["combat.factors.skillbonus"] = "the skill's own accuracy bonus",
+            ["combat.factors.nobody"] = "No one to hit on this tile.",
             // Height, zone of control and movement cost, spoken last of all so they
             // never delay the part of the readout the player already navigates by.
             // Height is relative to the active man and silent when level with him.
@@ -1679,6 +1707,8 @@ namespace TheUnseenBanner.Companion
             ["help.combat.threats"] = "B lists the visible enemies by distance, including each equipped weapon.",
             ["help.combat.adjacent"] = "Shift plus B lists the enemies next to the cursor tile, with their weapons and clock directions.",
             ["help.combat.neighbours"] = "Control plus B lists the allies next to the cursor tile, with their weapons and clock directions.",
+            ["help.combat.factors"] = "Control plus X, with a skill armed, reads the hit chance on the cursor tile and every factor for and against it.",
+            ["help.combat.area"] ="Shift plus X, with a skill armed, names the allies the attack on the cursor tile could hit, with their health.",
             ["help.combat.skills"] = "Shift plus S reads the active man's skills, with costs and whether each can be used.",
             ["help.combat.hotkeys"] = "The number row and the numpad use skills 1 to 10, as in the unmodded game.",
             ["help.combat.sheet"] = "C or I opens the character sheet.",

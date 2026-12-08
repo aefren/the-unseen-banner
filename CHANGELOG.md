@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### In battle: what an attack reaches, and why it hits
+
+With a skill armed, the cursor used to give only the hit chance on the hex you
+aim at. Now it also says what else the attack reaches, right after the
+percentage:
+
+- An area attack such as Swing, Round Swing, Split, Thresh or a bomb says how
+  many allies and enemies it would affect: "Affects 1 ally and 2 enemies".
+  These attacks do not spare your own men, and now you hear it before you
+  strike.
+- A ranged shot says who stands where the arrow could go astray: "In the line
+  of fire: 1 ally". Nothing is added when the way is clear.
+
+`Shift+X` names those allies, each with his health. `Ctrl+X` reads why the hit
+chance is what it is: every reason the game lists for and against it, such as
+height, being surrounded, a shield or the distance.
+
 ## 1.5
 
 Version 1.5 makes the map sonar yours to switch on, and remembers how you
