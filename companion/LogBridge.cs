@@ -355,6 +355,7 @@ namespace TheUnseenBanner.Companion
                     "world.status.food.terrain" => ComposeStatusFoodTerrain(valor, detalle),
                     "world.tracks.summary" => ComposeTracksSummary(valor),
                     "world.roads.summary" => ComposeRoadsSummary(valor),
+                    "world.terrain.summary" => ComposeTerrainSummary(valor),
                     "world.town.contract" => ComposeTownContract(texto, detalle),
                     // A contract's own screens (the offer, the negotiation) draw its
                     // skulls under the title; detalle carries the count, empty on
@@ -2701,6 +2702,65 @@ namespace TheUnseenBanner.Companion
                 ? L10n.T("world.roads.none")
                 : L10n.F("world.roads.summary", JoinWithAnd(parts));
         }
+
+        /// <summary>Compose Ctrl+G's terrain overview. <paramref name="packed"/> is six
+        /// comma-separated sector labels in hex order (north, northeast, southeast, south,
+        /// southwest, northwest), each a terrain class, two joined by '+', or "mixed",
+        /// "unexplored" or "edge". Neighbouring sectors with the same label are said once,
+        /// clockwise, starting from the run that holds north: verbosity is the point of
+        /// this readout (user decision, dic 2026), so six sectors rarely cost six
+        /// clauses.</summary>
+        private static string ComposeTerrainSummary(string packed)
+        {
+            string[] labels = packed.Split(',');
+            const int sectors = 6;
+            if (labels.Length != sectors) return L10n.T("world.terrain.unavailable");
+
+            bool allSame = true;
+            for (int i = 1; i < sectors; i++)
+                if (labels[i] != labels[0]) allSame = false;
+            if (allSame) return L10n.F("world.terrain.all", TerrainWords(labels[0]));
+
+            // Back up from north to the start of its run, so a run that wraps through
+            // north (northwest to northeast) is read as one and read first.
+            int start = 0;
+            while (labels[(start + sectors - 1) % sectors] == labels[start])
+                start = (start + sectors - 1) % sectors;
+
+            var clauses = new List<string>();
+            int covered = 0;
+            while (covered < sectors)
+            {
+                int first = (start + covered) % sectors;
+                int length = 1;
+                while (covered + length < sectors
+                    && labels[(first + length) % sectors] == labels[first])
+                    length++;
+
+                string from = L10n.T("world.tracks.direction." + first);
+                string to = L10n.T("world.tracks.direction." + ((first + length - 1) % sectors));
+                string where = length == 1 ? from
+                    : length == 2 ? L10n.F("world.terrain.dirs.two", from, to)
+                    : L10n.F("world.terrain.dirs.range", from, to);
+                clauses.Add(Capitalize(L10n.F("world.terrain.part", where,
+                    TerrainWords(labels[first]))));
+                covered += length;
+            }
+            return string.Join(" ", clauses);
+        }
+
+        private static string TerrainWords(string label)
+        {
+            string[] pair = label.Split('+', 2);
+            if (pair.Length == 2)
+                return L10n.F("world.terrain.pair",
+                    L10n.T("world.terrain.class." + pair[0]),
+                    L10n.T("world.terrain.class." + pair[1]));
+            return L10n.T("world.terrain.class." + label);
+        }
+
+        private static string Capitalize(string text) =>
+            string.IsNullOrEmpty(text) ? text : char.ToUpperInvariant(text[0]) + text[1..];
 
         /// <summary>Compose the static-place explorer header. B starts on settlements;
         /// Page Up/Down cycle <paramref name="section"/> through locations and landmarks.

@@ -294,9 +294,10 @@ accident.
 | F1 | The keys that work right here (see above); **Ctrl+F1** opens the mod options and the sound tutorial |
 | B | Known places, in four categories: settlements, locations, landmarks and the objectives your contracts point at. Every row includes the place's position within its named region; a settlement row also names its owning faction and how that faction stands with you. Page Down/Page Up switch category, V opens details (V or Escape closes them), N opens what lies around the focused place, Enter travels there or enters, Shift+Enter measures the trip without ordering it, B closes |
 | N | Inside `B` or `Shift+B`: the settlements around the focused place, measured from **it** and not from the company. Escape goes back a step, V opens a neighbour's details (see below) |
-| Shift+B | The parties currently in sight, same navigation |
+| Shift+B | The parties currently in sight, each with the number of troops its map label shows (“Brigand Raiders, 8 strong”), same navigation |
 | Shift+F | Name who has crossed the ground currently inside the company's vision, and the directions each was found in; plain F keeps its native show/hide-tracking action |
 | Shift+R | Count the discovered road segments currently inside the company's vision and group them by direction; plain R still opens factions and relations |
+| Ctrl+G | The terrain around the company in the six directions, six hexes out, in a few words: “North: hills. Northeast: mountains. Southeast and south: plains. Southwest and northwest: sea.” |
 | M | Map explorer on/off (see below) |
 | Ctrl+F1 | Mod options, including **Map sonar**: what pings around the company, and how often |
 | Ctrl+S | Map sonar on/off. It starts off the first time, and is remembered between sessions |
@@ -345,6 +346,7 @@ so you can survey what is around before committing to a march:
 | Q W E / A S D | Move the cursor one hex (same directions as the company and the battlefield cursor) and read it: terrain, any road or river with the way it runs, place, parties, and each trail of footprints with the directions it runs |
 | X | Bring the cursor back to the company and read that hex the same way; **Shift+X** reports the company's bearing and distance from it |
 | Z | Read the named region under the cursor and the cursor's position within it; a hex the company has never explored answers that instead |
+| Ctrl+G | The terrain around the cursor, the same way as around the company |
 | V | Read the cursor's tile as a list instead, one row at a time. Enter acts on the focused place or party |
 | G | Send the company to the cursor tile, with the route measured aloud; **Shift+G** measures that same trip without ordering it |
 | M | Leave the mode |
@@ -372,6 +374,15 @@ here it is the identity that decides whether to march or to wait.
 vision circle, respects fog of war and groups discovered road hexes by direction.
 It also says whether the company is standing on a road. Plain `R` keeps opening
 the factions and relations screen.
+
+`Ctrl+G` describes the lie of the land: the terrain six hexes out in each of the
+six directions the company walks, the way a sighted player takes in a coastline
+or a mountain range at a glance. Each direction gets a word or two, and
+neighbouring directions that look the same are said together, so a whole answer
+is usually a handful of words. Sea and mountains are named even when they cover
+only a third of a direction, because they are what stops a march; ground you
+have not explored is never described, only called unexplored. With the map
+explorer on, it describes the land around the cursor instead.
 
 **Every march is measured (G, Shift+G).** Ordering the company to a town twenty
 tiles off used to say one word and then nothing until it arrived. Every travel

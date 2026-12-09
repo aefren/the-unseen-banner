@@ -27,6 +27,14 @@ namespace TheUnseenBanner.Companion
             CommonOptions,
             RegexTimeout);
 
+        // The mod appends [[ub-troops:N]] to the name of a party whose map label shows
+        // its troop count ("Brigand Raiders (8)" on screen). Worded here, like the icon
+        // markers above, so the phrase lives in L10n and not in the Squirrel hook.
+        private static readonly Regex TroopCount = new(
+            @"\[\[ub-troops:(\d+)\]\]",
+            CommonOptions,
+            RegexTimeout);
+
         private static readonly Regex BbCodeParagraph = new(
             @"\[(?:/?p(?:=[^\]]*)?|br)\]",
             CommonOptions,
@@ -80,6 +88,8 @@ namespace TheUnseenBanner.Companion
                 string cleaned = BbCodeImage.Replace(text, " ");
                 cleaned = TooltipIcon.Replace(cleaned,
                     match => L10n.T("tooltip.icon." + match.Groups[1].Value));
+                cleaned = TroopCount.Replace(cleaned,
+                    match => L10n.F("world.party.troops", match.Groups[1].Value));
                 cleaned = BbCodeParagraph.Replace(cleaned, "\n");
                 cleaned = BbCodeFormatting.Replace(cleaned, "");
                 cleaned = HtmlBreak.Replace(cleaned, "\n");

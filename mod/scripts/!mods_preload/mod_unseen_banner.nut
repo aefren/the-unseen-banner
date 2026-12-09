@@ -1389,6 +1389,27 @@
 		&& _entity.isLocationType(::Const.World.LocationType.AttachedLocation);
 };
 
+// The name of a world entity as its map label shows it. For a party that is the name
+// plus the number of troops: world_entity.updateStrength writes "Brigand Raiders (8)"
+// over every party the map draws, so a sighted player knows the size of a warband at a
+// glance, without hovering over it. The label leaves the count out for the company
+// itself, for a party that hides its name or its strength, and for an empty troop list,
+// and so does this. Settlements and locations carry no count on their label at all.
+//
+// The count travels as a [[ub-troops:N]] marker rather than as words: TextCleaner,
+// the companion's single cleanup point, turns it into the localised phrase, so the
+// wording stays in L10n and no hook spells it out.
+::UnseenBanner.partyName <- function(_entity)
+{
+	local name = _entity.getName();
+	if (!_entity.isParty() || _entity.isPlayerControlled()) return name;
+	if (!::Const.World.AI.VisualizeNameOfUnits) return name;
+	if (!_entity.m.IsShowingName || !_entity.m.IsShowingStrength) return name;
+	local troops = _entity.getTroops().len();
+	if (troops == 0) return name;
+	return name + "[[ub-troops:" + troops + "]]";
+};
+
 // World-map perception readout (phase 4.3). Static places and moving parties are two
 // separate tools: B opens known settlements by default and Page Up/Down cycle through
 // settlements, locations and landmarks; Shift+B opens only the parties currently in
@@ -2021,7 +2042,7 @@
 			local kind = e.isAlliedWithPlayer()
 				? "ally"
 				: (e.isAttackable() ? "enemy" : "neutral");
-			items.push(this.item("world.survey.item", e.getName(), kind,
+			items.push(this.item("world.survey.item", ::UnseenBanner.partyName(e), kind,
 				this.posDetail(playerTile, e.getTile()), e));
 		}
 
@@ -2340,9 +2361,21 @@
 		LastScanTime = 0.0,
 		Seeded = false,      // false until the first post-load scan has baselined
 		SeenStatic = {},     // "s<id>"/"l<id>" -> true, once sighted, forever
-		VisibleEnemies = {}  // party id -> true, enemies in sight as of last scan
+		VisibleEnemies = {}, // party id -> proximity band, enemies in sight as of last scan
+		// party id -> { e, name } for the same enemies: what a party that drops out of
+		// VisibleEnemies is looked up by, since by then the scan no longer returns it.
+		Known = {},
+		// party id -> { e, name, band, since }: enemies missing from the last scans, held
+		// for LostGrace before they are said to be out of sight. See collectLost.
+		Lost = {}
 	},
 	ScanInterval = 0.4, // seconds of real time between scans
+	// Seconds of real time a hostile must stay out of sight before it is said to be gone.
+	// A party walking the rim of the company's vision drops out and back in from one scan
+	// to the next, and without this every flicker would cost an "out of sight" and an
+	// "in sight" on top of it. Coming back inside the window is the same sighting going
+	// on, so it says neither. Config with the other tunables (6.5).
+	LostGrace = 1.2,
 	// Threat proximity bands, in hex tiles, outermost first (phase 4.7). A hostile party
 	// crossing one of these inwards is announced; the innermost is the one that means
 	// contact is a step away. Everything here belongs in config once 5.1 lands.
@@ -2356,6 +2389,8 @@
 		this.m.Seeded = false;
 		this.m.SeenStatic = {};
 		this.m.VisibleEnemies = {};
+		this.m.Known = {};
+		this.m.Lost = {};
 	},
 	function isSettlementSighted(_s)
 	{
@@ -2393,11 +2428,18 @@
 
 		local playerTile = _player.getTile();
 		local enemies = {};
+		local known = {};
 		foreach( e in ::World.getAllEntitiesAtPos(_player.getPos(),
 			::UnseenBanner.WorldSurvey.ScanRadius) )
-			if (this.isEnemySighted(e, _player))
-				enemies["" + e.getID()] <- this.bandOf(playerTile.getDistanceTo(e.getTile()));
+		{
+			if (!this.isEnemySighted(e, _player)) continue;
+			local id = "" + e.getID();
+			enemies[id] <- this.bandOf(playerTile.getDistanceTo(e.getTile()));
+			known[id] <- { e = e, name = ::UnseenBanner.partyName(e) };
+		}
 		this.m.VisibleEnemies = enemies;
+		this.m.Known = known;
+		this.m.Lost = {};
 	},
 	// Which proximity band a distance falls in: 0 beyond the outermost, then 1 upwards as
 	// the gap closes. Crossing one inwards is what earns an alert (phase 4.7) — the sighting
@@ -2440,9 +2482,15 @@
 	// pushed to _closing; the band is measured, not the intent, so it also fires when the
 	// company is the one closing the gap — which is why the wording says the gap is
 	// closing rather than claiming the party is charging.
-	function collectNewEnemies(_player, _playerTile, _out, _closing)
+	//
+	// An enemy that was in sight on the previous scan and is missing from this one is not
+	// said to be gone yet: it goes to Lost, stamped with _now, and collectLost decides.
+	// One found in Lost instead of VisibleEnemies has come back inside the grace window,
+	// and carries on from the band it left with, as if it had never flickered out.
+	function collectNewEnemies(_player, _playerTile, _out, _closing, _now)
 	{
 		local current = {};
+		local known = {};
 		foreach( e in ::World.getAllEntitiesAtPos(_player.getPos(),
 			::UnseenBanner.WorldSurvey.ScanRadius) )
 		{
@@ -2451,25 +2499,34 @@
 			local tile = e.getTile();
 			local dist = _playerTile.getDistanceTo(tile);
 			local band = this.bandOf(dist);
+			local name = ::UnseenBanner.partyName(e);
+			known[id] <- { e = e, name = name };
 
-			if (!(id in this.m.VisibleEnemies))
+			local was = null;
+			if (id in this.m.VisibleEnemies) was = this.m.VisibleEnemies[id];
+			else if (id in this.m.Lost)
+			{
+				was = this.m.Lost[id].band;
+				delete this.m.Lost[id];
+			}
+
+			if (was == null)
 			{
 				// First sight: the sighting cue already carries the distance, so no band
 				// alert on top of it. Its band is recorded so the next one is measured
 				// from here.
 				current[id] <- band;
-				_out.push({ kind = "enemy", name = e.getName(), tile = tile });
+				_out.push({ kind = "enemy", name = name, tile = tile });
 				continue;
 			}
 
-			local was = this.m.VisibleEnemies[id];
 			if (band > was)
 			{
 				// Deliberately keeps the OLD band for now: only the alert actually spoken
 				// advances it (see announceClosing), so a second party closing in the same
 				// scan is said on the next one instead of being lost or piled up.
 				current[id] <- was;
-				_closing.push({ id = id, name = e.getName(), tile = tile, band = band,
+				_closing.push({ id = id, name = name, tile = tile, band = band,
 					dist = dist });
 				continue;
 			}
@@ -2477,7 +2534,94 @@
 			if (band < was && dist > this.Bands[was - 1] + this.BandHysteresis) was = band;
 			current[id] <- was;
 		}
+
+		foreach( id, band in this.m.VisibleEnemies )
+		{
+			if (id in current || !(id in this.m.Known)) continue;
+			local k = this.m.Known[id];
+			this.m.Lost[id] <- { e = k.e, name = k.name, band = band, since = _now };
+		}
 		this.m.VisibleEnemies = current;
+		this.m.Known = known;
+	},
+	// The enemies whose grace window has run out, pushed to _lost as { id, e, name }.
+	//
+	// Only a party that is still alive and that the company can no longer see counts. One
+	// that died went with a reason the player hears elsewhere — a battle between two AI
+	// parties has its own cue, a fight with the company opens the encounter — and a caravan
+	// or a warband that walked into its own camp is removed by the game rather than hidden.
+	//
+	// One that is still drawn has not gone anywhere, and there are two ways for that to
+	// happen. It may have stopped being an enemy, and then it is dropped in silence. Or it
+	// may only have walked past the radius this scan uses: WorldSurvey.ScanRadius is 400
+	// and the company sees 500 and more by day, so a party marching off over open ground
+	// leaves the scan well before it leaves sight. That one stays in Lost, re-stamped, and
+	// is looked at again every LostGrace: the "out of sight" is owed the moment it really
+	// fades, and if it turns back into the scan it is found here and carries on silently
+	// instead of being announced as a fresh sighting.
+	function collectLost(_player, _now, _lost)
+	{
+		local expired = [];
+		foreach( id, rec in this.m.Lost )
+			if (_now - rec.since >= this.LostGrace) expired.push(id);
+
+		foreach( id in expired )
+		{
+			local rec = this.m.Lost[id];
+			local e = rec.e;
+			if (e == null || !e.isAlive())
+			{
+				delete this.m.Lost[id];
+				continue;
+			}
+			if (!e.isHiddenToPlayer() && e.getVisibilityMult() > 0.0)
+			{
+				if (this.isEnemySighted(e, _player)) rec.since = _now;
+				else delete this.m.Lost[id];
+				continue;
+			}
+			delete this.m.Lost[id];
+			_lost.push({ id = id, e = e, name = rec.name });
+		}
+	},
+	// Short on purpose: the name is the news, and where it was is one Shift+B or L away
+	// for as long as it was in sight. One party is named; several in the same scan become
+	// a count, as the sightings do.
+	//
+	// The one exception is the party being chased. Losing sight of it is also the end of
+	// the chase as the player ordered it, and vanilla does not say so in any way a sighted
+	// player could miss: world_state.onUpdate stops steering after a hidden target (its
+	// pursuit branch requires !isHiddenToPlayer) but never clears AutoAttack, so the
+	// company finishes the last path it was given — towards where the party stood — and
+	// stops there; if the party shows itself again while AutoAttack is still armed, the
+	// pursuit picks up on its own. That case is named apart, always, and said first.
+	function announceLost(_state, _lost)
+	{
+		if (_lost.len() == 0) return;
+
+		local chased = _state != null ? _state.m.AutoAttack : null;
+		local chasedID = chased != null && !chased.isNull() ? "" + chased.getID() : null;
+		local player = ::World.State.getPlayer();
+		local moving = player != null
+			&& (player.hasPath() || player.m.Destination != null);
+
+		local rest = [];
+		foreach( l in _lost )
+		{
+			if (chasedID != null && l.id == chasedID)
+			{
+				::UnseenBanner.sendMessage("queue", l.name,
+					moving ? "world.threat.lost.chase" : "world.threat.lost");
+				continue;
+			}
+			rest.push(l);
+		}
+
+		if (rest.len() == 1)
+			::UnseenBanner.sendMessage("queue", rest[0].name, "world.threat.lost");
+		else if (rest.len() > 1)
+			::UnseenBanner.sendMessage("queue", "", "world.threat.lost.summary",
+				"" + rest.len());
 	},
 	// One alert per scan, the most urgent: the innermost band, and the nearest of those.
 	// Only this one commits its new band, so nothing said is forgotten and nothing unsaid
@@ -2525,8 +2669,10 @@
 	},
 	// _now is the caller's this.Time.getRealTimeF(): Time is only reachable through a
 	// hooked instance's own delegate, never as a bare global (see the this-root
-	// fallback lesson), so the value travels in rather than being fetched here.
-	function tick(_now)
+	// fallback lesson), so the value travels in rather than being fetched here. _state is
+	// the hooked world_state, handed in for its m.AutoAttack the way WorldSonar.tick gets
+	// it: the state's fields are read through the hook's own this, never ::World.State.
+	function tick(_now, _state = null)
 	{
 		if (::World.State.isPaused()) return;
 		if (_now - this.m.LastScanTime < this.ScanInterval) return;
@@ -2546,11 +2692,14 @@
 
 		local sightings = [];
 		local closing = [];
+		local lost = [];
 		this.collectNewStatics(playerTile, sightings);
-		this.collectNewEnemies(player, playerTile, sightings, closing);
+		this.collectNewEnemies(player, playerTile, sightings, closing, _now);
+		this.collectLost(player, _now, lost);
 
 		if (sightings.len() > 0) this.announce(playerTile, sightings);
 		this.announceClosing(playerTile, closing);
+		this.announceLost(_state, lost);
 	}
 };
 
@@ -3109,7 +3258,7 @@
 		// spoken. It rides the sonar channel, so it never passes through the speech
 		// queue, the de-duplicator or the cleaner - it is a sound, not an utterance.
 		::UnseenBanner.sendMessage("sonar", at.dx + "/" + at.dy, "world.cue");
-		::UnseenBanner.sendMessage("interrupt", it.e.getName(), "world.radar.item",
+		::UnseenBanner.sendMessage("interrupt", ::UnseenBanner.partyName(it.e), "world.radar.item",
 			it.kind,
 			::UnseenBanner.WorldSurvey.posDetail(_originTile, tile)
 				+ "|" + (this.m.Index + 1) + "|" + this.m.Items.len());
@@ -4649,6 +4798,16 @@
 		local chased = _state.m.AutoAttack;
 		if (chased != null && !chased.isNull() && chased.isAlive())
 		{
+			// Out of sight, the chase is no longer steering: world_state.onUpdate skips a
+			// hidden target and the company walks out the last path it was given, towards
+			// where the party stood. Its live distance would be news the screen does not
+			// show, so G says where the march is really going instead.
+			if (chased.isHiddenToPlayer())
+			{
+				::UnseenBanner.sendMessage("interrupt", chased.getName(),
+					"world.route.status.lost");
+				return;
+			}
 			local dist = player.getTile().getDistanceTo(chased.getTile());
 			::UnseenBanner.sendMessage("interrupt", chased.getName(),
 				dist == 1 ? "world.route.status.pursuing.one"
@@ -5368,7 +5527,8 @@
 		local place = this.findPlace(tile);
 		local parties = this.collectParties(tile, player);
 		local partiesSeg = parties.len() > 0
-			? parties.len() + "," + this.partyKind(parties[0]) + "," + parties[0].getName()
+			? parties.len() + "," + this.partyKind(parties[0]) + ","
+				+ ::UnseenBanner.partyName(parties[0])
 			: "";
 
 		local tracksSeg = this.trackSegment(tile);
@@ -5438,7 +5598,8 @@
 
 		foreach( p in this.collectParties(tile, player) )
 		{
-			rows.push(this.item("world.survey.item", p.getName(), this.partyKind(p), pos, p));
+			rows.push(this.item("world.survey.item", ::UnseenBanner.partyName(p),
+				this.partyKind(p), pos, p));
 		}
 
 		local tracks = this.readFootprints(tile);
@@ -5741,6 +5902,175 @@
 			packed += counts[d];
 		}
 		::UnseenBanner.sendMessage("interrupt", "", "world.roads.summary", packed);
+	}
+};
+
+// Ctrl+G: the lie of the land around the company — or around the explorer's cursor while
+// that mode is on, as Z does. A sighted player takes in the coastline, the ridge and the
+// forest edge at a glance; until now the mod gave terrain one hex at a time, by stepping
+// on it, by walking the cursor over it, or by running into "Blocked".
+//
+// Six sectors, the hex directions of the movement keys, Shift+F and Shift+R, out to Radius
+// hexes: each sector holds about Radius*(Radius+1)/2 of them, 21 at six. Explored hexes
+// only — explored ground stays drawn on screen whether or not the company can see it right
+// now, and fog is never described, only counted.
+//
+// Squirrel decides what each sector IS (one terrain class, two, "mixed", "unexplored", or
+// the edge of the map) and the companion decides how to SAY it, merging neighbouring
+// sectors that came out the same so the answer stays a handful of words (user decision,
+// dic 2026: verbosity as low as it can go).
+::UnseenBanner.WorldTerrain <- {
+	Key = 17, // g, held with Ctrl: plain G is the route status, Shift+G the route preview
+	Radius = 6,
+	// Shares of a sector's explored hexes that decide its word. Config (6.5).
+	DominantShare = 0.6, // one class alone at this share or above
+	SecondShare = 0.25,  // below that, a second class this big is named with it
+	LeadShare = 0.4,     // with no second class, the first still stands alone from here
+	BarrierShare = 0.33, // sea or mountains on a third lead the sector whatever outnumbers them
+	// The classes, barriers first. A pair is always worded in this order rather than by
+	// count, so two neighbouring "forest and hills" sectors merge however the two numbers
+	// fell, and ties break the same way every time.
+	Order = ["sea", "mountains", "coast", "forest", "hills", "swamp", "snow", "desert",
+		"plains"],
+	Barriers = { sea = true, mountains = true },
+	m = {
+		Held = false
+	},
+	function reset()
+	{
+		this.m.Held = false;
+	},
+	// Acted on the press and latched until the release, the way Ctrl+S is: a held key
+	// must answer once, and the latch is what lets the release be consumed even when
+	// Ctrl was let go first.
+	function onPress(_state)
+	{
+		if (this.m.Held) return;
+		this.m.Held = true;
+		this.announce(_state);
+	},
+	function consumeRelease()
+	{
+		if (!this.m.Held) return false;
+		this.m.Held = false;
+		return true;
+	},
+	// Nineteen terrain types, nine words. Grouped by what the ground does to a march and
+	// to sight, not by biome: steppe, tundra, badlands and farmland are all open ground at
+	// full or nine-tenths speed. Impassable is not a void: the map generator turns a
+	// mountain hex walled in by mountains and hills into it (tile_mountains.nut), so it is
+	// the core of a range and reads as mountains. Shore is the strip of shallow water
+	// along a coast, walkable at half speed, which is why it is not the sea.
+	function classOf(_type)
+	{
+		local t = ::Const.World.TerrainType;
+		if (_type == t.Ocean) return "sea";
+		if (_type == t.Shore) return "coast";
+		if (_type == t.Impassable || _type == t.Mountains) return "mountains";
+		if (_type == t.Hills) return "hills";
+		if (_type == t.Forest || _type == t.SnowyForest || _type == t.LeaveForest
+			|| _type == t.AutumnForest) return "forest";
+		if (_type == t.Swamp) return "swamp";
+		if (_type == t.Snow) return "snow";
+		if (_type == t.Desert || _type == t.Oasis) return "desert";
+		return "plains";
+	},
+	function rank(_class)
+	{
+		local i = this.Order.find(_class);
+		return i != null ? i : this.Order.len();
+	},
+	// One sector's word: "edge", "unexplored", "mixed", a class, or "a+b".
+	function label(_s)
+	{
+		if (_s.total == 0) return "edge";
+		if (_s.fog * 2 > _s.total) return "unexplored";
+		local explored = (_s.total - _s.fog).tofloat();
+
+		local ranked = [];
+		foreach( c, n in _s.counts )
+		{
+			ranked.push({ c = c, share = n / explored,
+				barrier = (c in this.Barriers) && n / explored >= this.BarrierShare });
+		}
+		local self = this;
+		ranked.sort(function( _a, _b ) {
+			if (_a.barrier != _b.barrier) return _a.barrier ? -1 : 1;
+			if (_a.share != _b.share) return _a.share > _b.share ? -1 : 1;
+			local ra = self.rank(_a.c);
+			local rb = self.rank(_b.c);
+			return ra < rb ? -1 : (ra > rb ? 1 : 0);
+		});
+
+		local first = ranked[0];
+		if (first.share >= this.DominantShare) return first.c;
+		if (ranked.len() > 1 && ranked[1].share >= this.SecondShare)
+		{
+			local second = ranked[1];
+			return this.rank(first.c) <= this.rank(second.c)
+				? first.c + "+" + second.c
+				: second.c + "+" + first.c;
+		}
+		if (first.barrier || first.share >= this.LeadShare) return first.c;
+		return "mixed";
+	},
+	function announce(_state)
+	{
+		local origin = ::UnseenBanner.WorldRegion.targetTile(_state);
+		if (origin == null)
+		{
+			::UnseenBanner.sendMessage("interrupt", "", "world.terrain.unavailable");
+			return;
+		}
+
+		local sectors = [];
+		for( local d = 0; d < 6; d += 1 ) sectors.push({ total = 0, fog = 0, counts = {} });
+
+		// Breadth first, ring by ring: a hex at distance r is always reached through one
+		// at r - 1, so expanding only what lies inside Radius visits every hex up to it.
+		local tiles = [origin];
+		local visited = { [origin.ID] = true };
+		for( local i = 0; i < tiles.len(); i += 1 )
+		{
+			local tile = tiles[i];
+			local dist = origin.getDistanceTo(tile);
+			if (dist > this.Radius) continue;
+
+			if (dist > 0)
+			{
+				local dir = origin.getDirectionTo(tile);
+				if (dir >= 0 && dir < sectors.len())
+				{
+					local s = sectors[dir];
+					s.total += 1;
+					if (!tile.IsDiscovered) s.fog += 1;
+					else
+					{
+						local c = this.classOf(tile.Type);
+						if (c in s.counts) s.counts[c] += 1;
+						else s.counts[c] <- 1;
+					}
+				}
+			}
+			if (dist >= this.Radius) continue;
+
+			for( local n = 0; n < 6; n += 1 )
+			{
+				if (!tile.hasNextTile(n)) continue;
+				local next = tile.getNextTile(n);
+				if (next.ID in visited) continue;
+				visited[next.ID] <- true;
+				tiles.push(next);
+			}
+		}
+
+		local packed = "";
+		foreach( i, s in sectors )
+		{
+			if (i > 0) packed += ",";
+			packed += this.label(s);
+		}
+		::UnseenBanner.sendMessage("interrupt", "", "world.terrain.summary", packed);
 	}
 };
 
@@ -6414,6 +6744,12 @@
 		Items = null,
 		ItemIndex = 0,
 		Active = false,
+		// The town the list was built for, and a fingerprint of its contracts at that
+		// moment. Accepting or declining a contract goes through the event screen and
+		// comes back without re-running showMainDialog, so the list would keep offering
+		// rows that no longer hold; onKey compares the fingerprint and rebuilds.
+		Town = null,
+		ContractSig = "",
 		// One-shot: swallow the next "back in town" re-read. Sailing from the harbour
 		// walks back through showMainDialog while the screen still points at the port
 		// town, and WorldTravel speaks the arrival itself — so that intermediate row
@@ -6517,6 +6853,8 @@
 		this.m.Items = null;
 		this.m.ItemIndex = 0;
 		this.m.Active = false;
+		this.m.Town = null;
+		this.m.ContractSig = "";
 	},
 	function suppressNextAnnounce()
 	{
@@ -6582,6 +6920,8 @@
 		// both methods and members, so `.m.Buildings` reads the real settlement's slots.
 		local town = (_town instanceof ::WeakTableRef) ? _town.get() : _town;
 		if (town == null) return;
+		this.m.Town = town;
+		this.m.ContractSig = this.contractsSig(town);
 
 		// Situations: the icons vanilla draws in the top-left corner of this very
 		// screen, unconditionally and with a tooltip each — cheap food from a good
@@ -6641,20 +6981,28 @@
 		// this list (it shows banner icons); the title is only resolved once the contract
 		// is opened. getName() is the raw m.Name, always a clean plain title ("Escort
 		// Caravan", "Return Item"...) with no placeholders, so it is safe and readable.
+		//
+		// While a contract is under way the game greys every other one out and ignores
+		// clicks on them (only one contract at a time), so those rows say so instead of
+		// opening an overview whose "accept" would silently do nothing.
 		local contracts = town.getContracts();
+		local running = ::World.Contracts.getActiveContract();
 		if (contracts != null)
 		{
 			foreach( c in contracts )
 			{
 				if (c == null) continue;
-				local cat = c.isActive() ? "world.town.contract.active" : "world.town.contract";
-				local row = this.item(cat, c.getName(), c.getID(), "contract");
+				local cat = c.isActive() ? "world.town.contract.active"
+					: (running != null ? "world.town.contract.locked" : "world.town.contract");
+				local row = this.item(cat, c.getName(), c.getID(), "contract", {
+					contract = c
+				});
 				// What a sighted player sees on each contract's icon: the banner of who
 				// pays (getBanner is the faction's banner) and the skulls beside it, as
 				// "skulls|employer", either half possibly empty. Only the open ones carry
 				// them: the game leaves the active contract out of its icon row, so there
 				// is nothing on screen to read for it.
-				if (!c.isActive())
+				if (cat == "world.town.contract")
 				{
 					local skulls = this.contractSkulls(c);
 					row.detalle = (skulls != null ? skulls : "") + "|"
@@ -6678,6 +7026,7 @@
 	function onKey(_code, _state)
 	{
 		if (!this.m.Active) return;
+		this.refreshIfStale();
 		local what = this.Keys[_code];
 		if (what == "activate")
 		{
@@ -6706,6 +7055,21 @@
 		local it = this.m.Items[this.m.ItemIndex];
 		if (it.action == "contract")
 		{
+			local c = it.payload != null ? it.payload.contract : null;
+			if (c == null) return;
+			if (!c.isActive() && ::World.Contracts.getActiveContract() != null)
+			{
+				// The game ignores the click on a greyed contract; say why.
+				::UnseenBanner.sendMessage("interrupt", c.getName(), "world.town.contract.locked.enter");
+				return;
+			}
+			if (c.isActive() && c.getActiveScreen() == null)
+			{
+				// A running contract with nothing to show (an escort under way): the
+				// game would build its event screen from a null screen and crash.
+				::UnseenBanner.sendMessage("interrupt", c.getName(), "world.town.contract.active.idle");
+				return;
+			}
 			// Opens the contract's event screen; EventNav takes over from there.
 			_state.m.WorldTownScreen.onContractClicked(it.valor);
 		}
@@ -6771,6 +7135,54 @@
 	// V reads a situation's own description — one paragraph of game prose, so it is
 	// spoken as a single utterance rather than turned into a sub-list. Every other row
 	// answers with itself instead of with silence, which reads as a hang.
+	// Each contract's id and whether it runs, plus the running one: what decides which
+	// rows exist and how they read.
+	function contractsSig(_town)
+	{
+		local sig = "";
+		try
+		{
+			local running = ::World.Contracts.getActiveContract();
+			sig = running != null ? "" + running.getID() : "-";
+			local contracts = _town.getContracts();
+			if (contracts != null)
+			{
+				foreach( c in contracts )
+				{
+					if (c == null) continue;
+					sig += ";" + c.getID() + (c.isActive() ? "a" : "o");
+				}
+			}
+		}
+		catch (e) { return this.m.ContractSig; }
+		return sig;
+	},
+	// Rebuild the list in place when the contracts changed under it, keeping the cursor
+	// on the same row (or the same position when that row is gone).
+	function refreshIfStale()
+	{
+		local town = this.m.Town;
+		if (town == null) return;
+		if (this.contractsSig(town) == this.m.ContractSig) return;
+		local index = this.m.ItemIndex;
+		local old = (this.m.Items != null && index < this.m.Items.len()) ? this.m.Items[index] : null;
+		this.open(town, false);
+		if (this.m.Items == null || this.m.Items.len() == 0) return;
+		local found = -1;
+		if (old != null)
+		{
+			foreach( i, it in this.m.Items )
+			{
+				if (it.action == old.action && it.texto == old.texto && it.valor == old.valor)
+				{
+					found = i;
+					break;
+				}
+			}
+		}
+		if (found < 0) found = index < this.m.Items.len() ? index : this.m.Items.len() - 1;
+		this.m.ItemIndex = found;
+	},
 	function inspect()
 	{
 		if (this.m.Items == null || this.m.Items.len() == 0) return;
@@ -16380,9 +16792,9 @@
 		["combat.ground"] = ["move", "take", "close"],
 		["combat.result"] = ["move", "activate", "details", "lootall", "repeat"],
 		["world"] = ["move", "march", "brake", "enter", "route", "region", "regions", "places", "parties",
-			"radar", "sonar", "tracks", "roads", "status", "explorer", "camp", "campdetails", "sheet", "obituary",
+			"radar", "sonar", "tracks", "roads", "terrain", "status", "explorer", "camp", "campdetails", "sheet", "obituary",
 			"relations", "retinue", "menu"],
-		["world.explorer"] = ["move", "recenter", "bearing", "region", "radar", "sonar", "list", "travel", "preview", "leave"],
+		["world.explorer"] = ["move", "recenter", "bearing", "region", "terrain", "radar", "sonar", "list", "travel", "preview", "leave"],
 		["world.survey"] = ["move", "details", "nearby", "activate", "pages", "close"],
 		["world.near"] = ["move", "deeper", "details", "back", "activate", "close"],
 		["world.regions"] = ["move", "sections", "details", "activate", "close"],
@@ -17829,6 +18241,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		::UnseenBanner.WorldCamp.reset();
 		::UnseenBanner.WorldTracks.reset();
 		::UnseenBanner.WorldRoads.reset();
+		::UnseenBanner.WorldTerrain.reset();
 		::UnseenBanner.WorldRegion.reset();
 		::UnseenBanner.WorldMove.reset();
 		::UnseenBanner.WorldCursor.reset();
@@ -17860,6 +18273,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		::UnseenBanner.WorldCamp.reset();
 		::UnseenBanner.WorldTracks.reset();
 		::UnseenBanner.WorldRoads.reset();
+		::UnseenBanner.WorldTerrain.reset();
 		::UnseenBanner.WorldRegion.reset();
 		::UnseenBanner.WorldMove.reset();
 		::UnseenBanner.WorldCursor.reset();
@@ -17891,6 +18305,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		::UnseenBanner.WorldCamp.reset();
 		::UnseenBanner.WorldTracks.reset();
 		::UnseenBanner.WorldRoads.reset();
+		::UnseenBanner.WorldTerrain.reset();
 		::UnseenBanner.WorldRegion.reset();
 		::UnseenBanner.WorldMove.reset();
 		::UnseenBanner.WorldCursor.reset();
@@ -17953,7 +18368,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		::UnseenBanner.WorldMove.observeDestination(this);
 		__original();
 		::UnseenBanner.WorldMove.tick();
-		::UnseenBanner.WorldDiscovery.tick(this.Time.getRealTimeF());
+		::UnseenBanner.WorldDiscovery.tick(this.Time.getRealTimeF(), this);
 		// The map sonar runs on the same frame hook and throttles itself the same
 		// way, but without the pause gate above it: a company standing still is
 		// precisely when its surroundings are listened to.
@@ -18590,6 +19005,18 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 			return true;
 		}
 
+		// Ctrl+G describes the terrain around the company, or around the explorer's
+		// cursor. Here, ahead of the route keys, for the reason Ctrl+S is: plain G and
+		// Shift+G further down would read it as their own. Like Z it closes nothing.
+		if (code == ::UnseenBanner.WorldTerrain.Key
+			&& (::UnseenBanner.WorldTerrain.m.Held
+				|| (mapFree && (_key.getModifier() & 2) != 0)))
+		{
+			if (_key.getState() == 1) ::UnseenBanner.WorldTerrain.onPress(this);
+			else ::UnseenBanner.WorldTerrain.consumeRelease();
+			return true;
+		}
+
 		// Z asks where the company is inside its named region; with the map explorer
 		// active it asks the same question of the cursor tile. Shift+Z asks it one level
 		// up and opens the list of every region the company has explored. Both act on the
@@ -18989,6 +19416,13 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 				// is on), and then the open tile list describes a tile the company is about
 				// to leave behind.
 				::UnseenBanner.WorldCursor.closeList();
+				// A step is a new order, and it ends a chase the way a click on open ground
+				// does (world_state.onMouseInput clears AutoAttack first thing). Left armed,
+				// the pursuit branch of onUpdate re-paths towards the target every 0.1 s and
+				// the step never happens — and with the target out of sight, the chase would
+				// start again by itself the moment the party showed up.
+				this.m.AutoAttack = null;
+				this.m.LastAutoAttackPath = 0.0;
 				::UnseenBanner.WorldMove.onDirKey(code, (_key.getModifier() & 1) != 0);
 			}
 			else if (_key.getState() == 0)
@@ -19160,6 +19594,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		::UnseenBanner.ShiftLatch.reset();
 		::UnseenBanner.WorldTracks.reset();
 		::UnseenBanner.WorldRoads.reset();
+		::UnseenBanner.WorldTerrain.reset();
 		::UnseenBanner.WorldRegion.reset();
 		::UnseenBanner.WorldRegions.reset();
 		::UnseenBanner.WorldRoute.reset();

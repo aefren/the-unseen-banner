@@ -19,6 +19,43 @@ percentage:
 chance is what it is: every reason the game lists for and against it, such as
 height, being surrounded, a shield or the distance.
 
+### On the map: how many they are, and when they slip away
+
+The map writes the number of men next to every party's name, and now you hear
+it too: "Brigand Raiders, 8 strong". It is said in the `Shift+B` and `L` lists,
+on the map explorer's hexes, and in the warnings when a party comes into sight
+or closes in.
+
+A hostile party that drops out of sight is now announced, briefly: "Brigand
+Raiders, 8 strong, out of sight." A party that only flickers at the edge of
+your vision for a moment is not reported. If it is the party you are chasing,
+you also hear that the company is heading to where it was last seen, which is
+what the game does: it walks on to that spot and stops, and takes up the chase
+again if the party shows itself. `G` says the same during such a chase.
+
+A step with `Q`, `W`, `E`, `A`, `S` or `D` now ends a chase, as a click on
+open ground does. Before, the company kept turning back towards the party you
+had been chasing.
+
+### On the map: the lie of the land, with Ctrl+G
+
+`Ctrl+G` describes the terrain around the company, six hexes out in each of
+the six directions you walk: "North: hills. Northeast: mountains. Southeast and
+south: plains. Southwest and northwest: sea." Directions that look the same are
+said together, so the answer stays short. Sea and mountains are named even
+when they cover only part of a direction, since they are what stops a march,
+and ground you have not explored is only called unexplored. With the map
+explorer on, `Ctrl+G` describes the land around the cursor instead.
+
+### In town: contracts while one is under way
+
+The game crashed when you opened, from the town list, an escort contract you
+had already accepted. It now tells you the contract is under way and there is
+nothing to settle yet. While you have a contract, the others in the list are
+called locked, as the game greys them out, and opening one says you have to
+finish the current one first, instead of showing an offer you cannot accept.
+The list also catches up at once when you accept or decline a contract.
+
 ## 1.5
 
 Version 1.5 makes the map sonar yours to switch on, and remembers how you

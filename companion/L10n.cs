@@ -974,8 +974,21 @@ namespace TheUnseenBanner.Companion
             // the distance and bearing the survey would have given. The wording says the gap
             // is closing rather than that the party is charging, because the band is measured
             // and not the intent: marching at a camped party crosses the same bands.
-            ["world.threat.closing"] = "{0} closing in.",
-            ["world.threat.contact"] = "{0} nearly on you.",
+            ["world.threat.closing"] = "{0}, closing in.",
+            ["world.threat.contact"] = "{0}, nearly on you.",
+            // The other end of a sighting: a hostile the company could see and now cannot.
+            // Short on purpose (user decision, dic 2026), and only after it has stayed
+            // hidden for a moment, so a party pacing the edge of sight is not read out
+            // every time it flickers. Several in one scan become a count, as sightings do.
+            // The chase line is for the party being pursued: vanilla stops steering after
+            // a hidden target, and the company walks on to where it last stood.
+            ["world.threat.lost"] = "{0}, out of sight.",
+            ["world.threat.lost.chase"] = "{0}, out of sight. Heading to where it was last seen.",
+            ["world.threat.lost.summary"] = "{1} enemy parties out of sight.",
+            // Appended to a party's name wherever its map label shows the troop count,
+            // "Brigand Raiders (8)" on screen. The mod sends it as a marker that the
+            // central text cleanup turns into this phrase; {0} is the number.
+            ["world.party.troops"] = ", {0} strong",
             // Two AI parties fighting each other out on the map (user request, ago 2026).
             // Vanilla's only cue is the clashing-swords animation over the spot, so this is
             // the whole of it for a blind player: who fell upon whom, and where. The first
@@ -1124,6 +1137,7 @@ namespace TheUnseenBanner.Companion
             ["world.route.status.none"] = "The company is not going anywhere.",
             ["world.route.status.pursuing.one"] = "Pursuing {0}, 1 tile away.",
             ["world.route.status.pursuing"] = "Pursuing {0}, {1} tiles away.",
+            ["world.route.status.lost"] = "{0} is out of sight. Heading to where it was last seen.",
             ["world.route.preview"] = "Route to {0}.",
             ["world.route.preview.here"] = "The cursor is on the company.",
             // A party walks out from under any route measured to it, so it gets the one
@@ -1469,6 +1483,9 @@ namespace TheUnseenBanner.Companion
             ["world.town.arena.stash"] = "{0} needs at least three free stash slots before a bout.",
             ["world.town.contract"] = "Contract: {0}.",
             ["world.town.contract.active"] = "Active contract: {0}.",
+            ["world.town.contract.locked"] = "Contract: {0}, locked while another contract is under way.",
+            ["world.town.contract.locked.enter"] = "{0} cannot be taken: finish the contract under way first.",
+            ["world.town.contract.active.idle"] = "{0} is under way. There is nothing to settle here yet.",
             ["world.town.contract.skulls"] = "Contract: {0}, {1}.",
             ["world.town.contract.employer"] = "Contract: {0}, from {1}.",
             ["world.town.contract.employer.skulls"] = "Contract: {0}, from {1}, {2}.",
@@ -1593,6 +1610,28 @@ namespace TheUnseenBanner.Companion
             ["world.terrain.18"] = "Oasis",
             // Appended by the map explorer to a tile the company has never come near.
             ["world.terrain.unexplored"] = "{0}, unexplored",
+            // Ctrl+G: the terrain around the company (or the explorer's cursor) in the six hex
+            // directions, six hexes out. Squirrel sends one label per sector; neighbouring
+            // sectors with the same label are merged here. Kept as short as it can be (user
+            // decision, dic 2026): a direction and a word or two, nothing else.
+            ["world.terrain.unavailable"] = "Terrain cannot be read right now.",
+            ["world.terrain.all"] = "All around: {0}.",
+            ["world.terrain.part"] = "{0}: {1}.",
+            ["world.terrain.dirs.two"] = "{0} and {1}",
+            ["world.terrain.dirs.range"] = "{0} to {1}",
+            ["world.terrain.pair"] = "{0} and {1}",
+            ["world.terrain.class.sea"] = "sea",
+            ["world.terrain.class.coast"] = "coast",
+            ["world.terrain.class.mountains"] = "mountains",
+            ["world.terrain.class.hills"] = "hills",
+            ["world.terrain.class.forest"] = "forest",
+            ["world.terrain.class.swamp"] = "swamp",
+            ["world.terrain.class.snow"] = "snow",
+            ["world.terrain.class.desert"] = "desert",
+            ["world.terrain.class.plains"] = "plains",
+            ["world.terrain.class.mixed"] = "mixed ground",
+            ["world.terrain.class.unexplored"] = "unexplored",
+            ["world.terrain.class.edge"] = "edge of the map",
             // F1 key help. One key per row, navigated like every other list; Squirrel
             // owns which rows a surface has, this owns what each of them says. Keep a
             // row to one sentence: it is read while the player is looking for one key,
@@ -1744,6 +1783,7 @@ namespace TheUnseenBanner.Companion
             ["help.world.sonar"] = "Ctrl plus S turns the map sonar on and off.",
             ["help.world.tracks"] = "Shift plus F names who has crossed the ground in sight, and from which directions.",
             ["help.world.roads"] = "Shift plus R counts the visible road segments in each direction.",
+            ["help.world.terrain"] = "Ctrl plus G describes the terrain around the company, in six directions.",
             ["help.world.status"] = "F2 opens company status and wounded brothers, including repair and healing times.",
             ["help.world.explorer"] = "M turns the map explorer on and off.",
             ["help.world.camp"] = "T makes or breaks camp.",
@@ -1757,6 +1797,7 @@ namespace TheUnseenBanner.Companion
             ["help.world.explorer.recenter"] = "X recentres the cursor on the company and reads its hex.",
             ["help.world.explorer.bearing"] = "Shift plus X reads the cursor's distance and direction from the company.",
             ["help.world.explorer.region"] = "Z reads the cursor's position within its named region.",
+            ["help.world.explorer.terrain"] = "Ctrl plus G describes the terrain around the cursor, in six directions.",
             ["help.world.explorer.radar"] = "L names what the sonar is hearing from the cursor, nearest first; Shift plus L walks back. V reads the details of the one you are on, and Enter travels there.",
             ["help.world.explorer.sonar"] = "Ctrl plus S turns the map sonar on and off.",
             ["help.world.explorer.list"] = "V reads the cursor's hex as a list, one row at a time.",
