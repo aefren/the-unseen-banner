@@ -1612,8 +1612,9 @@
 	{
 		// HasRoad exposes the generated road network even while a tile is still under
 		// fog. Gate every road lookup here so the cursor cannot reveal either a road on
-		// unexplored ground or its continuation through an unexplored neighbour.
-		if (!_river && !_tile.IsDiscovered) return false;
+		// unexplored ground or its continuation through an unexplored neighbour. "Under
+		// fog" is the fog drawn on screen (FogView), not the engine's flag.
+		if (!_river && !::UnseenBanner.FogView.isSeen(_tile)) return false;
 		return _river ? _tile.HasRiver : _tile.HasRoad;
 	},
 	// The hex directions in which _tile's road (or river) continues, comma-separated. A
@@ -4579,7 +4580,7 @@
 			// carries is not, and every other road readout in the mod is gated the same
 			// way (WorldSurvey.tileHasPath).
 			if (::UnseenBanner.WorldSurvey.tileHasPath(t, false)) out.road += 1;
-			if (t.IsDiscovered && t.HasRiver) out.river += 1;
+			if (t.HasRiver && ::UnseenBanner.FogView.isSeen(t)) out.river += 1;
 			prev = t;
 		}
 
@@ -4616,7 +4617,7 @@
 	// area, the same line WorldRegion.info draws.
 	function addRegion(_state, _tile, _names, _seen)
 	{
-		if (_tile == null || !_tile.IsDiscovered) return;
+		if (!::UnseenBanner.FogView.isSeen(_tile)) return;
 		local region = _state.getTileRegion(_tile);
 		if (region == null || region.Name == "") return;
 		if (region.Name in _seen) return;
@@ -5180,6 +5181,7 @@
 		// already on. Shift is ignored here for the same reason — a bearing to itself.
 		if (!this.m.Active && _code == this.RecenterKey)
 		{
+			::UnseenBanner.WorldZoom.resetView();
 			this.announceHere();
 			return;
 		}
@@ -5256,6 +5258,9 @@
 		if (player == null || player.getTile() == null) return;
 		this.closeList(false);
 		this.m.Tile = player.getTile();
+		// The camera rides the cursor, so it is already coming home with it; the zoom goes
+		// back to normal as well, which is what Shift does in vanilla (user request).
+		::UnseenBanner.WorldZoom.resetView();
 		this.announceTile("world.cursor.recentered", true);
 	},
 	// Shift+X: how far the cursor has wandered and in which direction, without reading the
@@ -5379,7 +5384,7 @@
 			"world.cursor.travel", "" + this.m.Tile.Type,
 			(place != null ? place.kind : "") + "|"
 				+ ::UnseenBanner.WorldSurvey.posDetail(from, this.m.Tile) + "|"
-				+ (this.m.Tile.IsDiscovered ? "0" : "1"),
+				+ (::UnseenBanner.FogView.isSeen(this.m.Tile) ? "0" : "1"),
 			packed);
 	},
 	// The settlement or location standing on _tile as { e, kind }, or null. The
@@ -5533,7 +5538,7 @@
 
 		local tracksSeg = this.trackSegment(tile);
 
-		local detail = (tile.IsDiscovered ? "0" : "1")
+		local detail = (::UnseenBanner.FogView.isSeen(tile) ? "0" : "1")
 			+ "|" + (place != null ? place.kind : "")
 			+ "|" + (playerTile != null && playerTile.isSameTileAs(tile) ? "1" : "0")
 			+ "|" + partiesSeg
@@ -5568,7 +5573,7 @@
 
 		local rows = [];
 		rows.push(this.item("world.cursor.list.terrain", "", "" + tile.Type,
-			tile.IsDiscovered ? "0" : "1"));
+			::UnseenBanner.FogView.isSeen(tile) ? "0" : "1"));
 
 		// Road and river follow the terrain, being a property of the same ground, and each
 		// takes its own row: this is the surface where one fact at a time is the point, so
@@ -5905,15 +5910,69 @@
 	}
 };
 
+// What the world map draws as explored, as far as the mod can tell. The engine keeps one
+// fog flag per hex, IsDiscovered, but the fog it paints does not follow it: measured on
+// 10/12/2026 at Fahrnfeste, hexes 5 and 6 south of the company were flagged discovered
+// while the screen, centred on them, showed thick cloud; the clear ground ended about four
+// hexes out. The flag runs ahead of the drawing, most likely because the painted reveal
+// fades out well inside the radius that sets the flag. Nothing in the scripts exposes the
+// painted fog itself.
+//
+// So a hex counts as seen only when it and every hex within Margin of it are discovered:
+// the discovered area shrunk by that many rings, which is where the cloud's edge lies. A
+// sighted player cannot read what is under the cloud, so neither may the readouts that
+// describe the land (terrain, roads, rivers, named areas). What the engine DOES with the
+// flag stays on the flag: routing through undiscovered ground is still a straight march.
+// The edge of the map counts as seen, so a coast is not eaten away by a missing neighbour.
+::UnseenBanner.FogView <- {
+	// Rings of discovered ground a hex needs around it to be drawn clear. From the one
+	// measurement so far (user verification, dic 2026). Config (6.5).
+	Margin = 2,
+	// A memo for one readout that tests many neighbouring hexes, so each is worked out once.
+	function newMemo()
+	{
+		local memo = [];
+		for( local k = 0; k <= this.Margin; k += 1 ) memo.push({});
+		return memo;
+	},
+	function isSeen(_tile, _memo = null)
+	{
+		return _tile != null && this.seenWithin(_tile, this.Margin, _memo);
+	},
+	function seenWithin(_tile, _rings, _memo)
+	{
+		if (!_tile.IsDiscovered) return false;
+		if (_rings <= 0) return true;
+		if (_memo != null && _tile.ID in _memo[_rings]) return _memo[_rings][_tile.ID];
+
+		local seen = true;
+		for( local n = 0; n < 6; n += 1 )
+		{
+			if (_tile.hasNextTile(n) && !this.seenWithin(_tile.getNextTile(n), _rings - 1, _memo))
+			{
+				seen = false;
+				break;
+			}
+		}
+		if (_memo != null) _memo[_rings][_tile.ID] <- seen;
+		return seen;
+	}
+};
+
 // Ctrl+G: the lie of the land around the company — or around the explorer's cursor while
 // that mode is on, as Z does. A sighted player takes in the coastline, the ridge and the
 // forest edge at a glance; until now the mod gave terrain one hex at a time, by stepping
 // on it, by walking the cursor over it, or by running into "Blocked".
 //
-// Six sectors, the hex directions of the movement keys, Shift+F and Shift+R, out to Radius
-// hexes: each sector holds about Radius*(Radius+1)/2 of them, 21 at six. Explored hexes
-// only — explored ground stays drawn on screen whether or not the company can see it right
-// now, and fog is never described, only counted.
+// Six sectors, the hex directions of the movement keys, Shift+F and Shift+R, over the hexes
+// the screen shows right now: as far as a sighted player sees, so the answer follows the
+// zoom and the camera (user request, dic 2026). It used to be a fixed six hexes, which at
+// the normal zoom reached past the top and bottom of the screen and at a far zoom covered a
+// small patch of it. A hex counts when the camera says its centre is inside the screen
+// (camera.isInsideScreen, the test vanilla uses to decide whether a town's animation is
+// seen). Explored hexes only — explored ground stays drawn on screen whether or not the
+// company can see it right now, and fog is never described, only counted. Fog here is the
+// cloud drawn on screen (FogView), not the engine's per-hex flag, which runs ahead of it.
 //
 // Squirrel decides what each sector IS (one terrain class, two, "mixed", "unexplored", or
 // the edge of the map) and the companion decides how to SAY it, merging neighbouring
@@ -5921,7 +5980,9 @@
 // dic 2026: verbosity as low as it can go).
 ::UnseenBanner.WorldTerrain <- {
 	Key = 17, // g, held with Ctrl: plain G is the route status, Shift+G the route preview
-	Radius = 6,
+	// Safety cap on the hexes one readout walks, should the screen test ever answer yes to
+	// the whole map. The farthest zoom shows under two thousand at 1024x768.
+	MaxTiles = 6000,
 	// Shares of a sector's explored hexes that decide its word. Config (6.5).
 	DominantShare = 0.6, // one class alone at this share or above
 	SecondShare = 0.25,  // below that, a second class this big is named with it
@@ -5980,10 +6041,12 @@
 		local i = this.Order.find(_class);
 		return i != null ? i : this.Order.len();
 	},
-	// One sector's word: "edge", "unexplored", "mixed", a class, or "a+b".
+	// One sector's word: "edge", "offscreen", "unexplored", "mixed", a class, or "a+b".
+	// An empty sector is the end of the map when the map stops right there, and otherwise
+	// the edge of the screen, with the origin close to it.
 	function label(_s)
 	{
-		if (_s.total == 0) return "edge";
+		if (_s.total == 0) return _s.mapEnds ? "edge" : "offscreen";
 		if (_s.fog * 2 > _s.total) return "unexplored";
 		local explored = (_s.total - _s.fog).tofloat();
 
@@ -6023,27 +6086,38 @@
 			return;
 		}
 
-		local sectors = [];
-		for( local d = 0; d < 6; d += 1 ) sectors.push({ total = 0, fog = 0, counts = {} });
+		// What the sighted player sees is measured from the company or the cursor, so the
+		// readout only makes sense while that hex is on screen. With the explorer on the
+		// camera rides the cursor and it always is; with it off, the camera can be left
+		// behind a march, and X or Shift brings it back.
+		local camera = ::World.getCamera();
+		if (!camera.isInsideScreen(origin.Pos, 0))
+		{
+			::UnseenBanner.sendMessage("interrupt", "", "world.terrain.offscreen");
+			return;
+		}
 
-		// Breadth first, ring by ring: a hex at distance r is always reached through one
-		// at r - 1, so expanding only what lies inside Radius visits every hex up to it.
+		local sectors = [];
+		for( local d = 0; d < 6; d += 1 )
+			sectors.push({ total = 0, fog = 0, counts = {}, mapEnds = !origin.hasNextTile(d) });
+
+		// Breadth first from the origin, expanding only hexes the screen shows. The screen
+		// is one convex patch of the map, so every hex on it is reached through others on it.
 		local tiles = [origin];
 		local visited = { [origin.ID] = true };
-		for( local i = 0; i < tiles.len(); i += 1 )
+		local memo = ::UnseenBanner.FogView.newMemo();
+		for( local i = 0; i < tiles.len() && i < this.MaxTiles; i += 1 )
 		{
 			local tile = tiles[i];
-			local dist = origin.getDistanceTo(tile);
-			if (dist > this.Radius) continue;
 
-			if (dist > 0)
+			if (i > 0)
 			{
 				local dir = origin.getDirectionTo(tile);
 				if (dir >= 0 && dir < sectors.len())
 				{
 					local s = sectors[dir];
 					s.total += 1;
-					if (!tile.IsDiscovered) s.fog += 1;
+					if (!::UnseenBanner.FogView.isSeen(tile, memo)) s.fog += 1;
 					else
 					{
 						local c = this.classOf(tile.Type);
@@ -6052,7 +6126,6 @@
 					}
 				}
 			}
-			if (dist >= this.Radius) continue;
 
 			for( local n = 0; n < 6; n += 1 )
 			{
@@ -6060,6 +6133,7 @@
 				local next = tile.getNextTile(n);
 				if (next.ID in visited) continue;
 				visited[next.ID] <- true;
+				if (!camera.isInsideScreen(next.Pos, 0)) continue;
 				tiles.push(next);
 			}
 		}
@@ -6071,6 +6145,81 @@
 			packed += this.label(s);
 		}
 		::UnseenBanner.sendMessage("interrupt", "", "world.terrain.summary", packed);
+	}
+};
+
+// Page Up and Page Down, and + and - on the numpad: the map's zoom. Vanilla moves the
+// camera on the press (world_state.helper_handleContextualKeyInput) and says nothing; a
+// sighted player watches the map shrink or grow. The readout says the camera's own Zoom
+// parameter, the one number the game keeps for it: 1 is the normal view that Shift and Enter
+// return to, and it grows as the camera pulls back (user request, dic 2026: the level, not
+// a count of hexes on screen).
+//
+// Vanilla's reset to 1 on every press of Shift or Enter stays silent on purpose: Shift is
+// half of most of the mod's own combinations, and a readout there would cut into theirs.
+::UnseenBanner.WorldZoom <- {
+	// What vanilla does with each code on the press: 46 and numpad + bring the camera
+	// closer, 47 and numpad - pull it back. Keyed on the effect and not on the label,
+	// because MSU's key table and our own list comments disagree on which of 46 and 47
+	// is Page Up.
+	Keys = { [46] = "near", [67] = "near", [47] = "far", [68] = "far" },
+	// A held key repeats its press about every 40 ms and each repeat zooms a step, so the
+	// level is spoken once, on the release. This is the fallback for a release that never
+	// arrives: quiet time after the last press before speaking anyway. Config (6.5).
+	SettleSeconds = 0.6,
+	// The zoom Shift and Enter return to in vanilla, and X with it here.
+	NormalZoom = 1.0,
+	m = {
+		Pending = false,
+		LastPress = 0.0,
+		Limit = ""
+	},
+	function reset()
+	{
+		this.m.Pending = false;
+		this.m.Limit = "";
+	},
+	function handles(_code)
+	{
+		return _code in this.Keys;
+	},
+	// Called after vanilla has handled the press; _before is the camera's zoom ahead of
+	// it. A press that left the zoom where it was met the end of the range that way.
+	function onPress(_code, _before, _now)
+	{
+		local moved = ::World.getCamera().Zoom - _before;
+		if (moved < 0.0) moved = -moved;
+		this.m.Limit = moved < 0.0001 ? this.Keys[_code] : "";
+		this.m.LastPress = _now;
+		this.m.Pending = true;
+	},
+	function onRelease()
+	{
+		if (!this.m.Pending) return;
+		this.m.Pending = false;
+		this.announce();
+	},
+	function tick(_now)
+	{
+		if (!this.m.Pending || _now - this.m.LastPress < this.SettleSeconds) return;
+		this.m.Pending = false;
+		this.announce();
+	},
+	// X: what vanilla's Shift does - the normal zoom, and the camera on the company. With
+	// the explorer on, its per-frame pin then follows the cursor X has just brought home.
+	function resetView()
+	{
+		local camera = ::World.getCamera();
+		camera.Zoom = this.NormalZoom;
+		local player = ::World.State.getPlayer();
+		if (player != null) camera.setPos(player.getPos());
+	},
+	// Packed as tenths of the zoom; the limit, "near" or "far", rides in detalle.
+	function announce()
+	{
+		local zoom = ::World.getCamera().Zoom;
+		::UnseenBanner.sendMessage("interrupt", "", "world.zoom",
+			"" + (zoom * 10.0 + 0.5).tointeger(), this.m.Limit);
 	}
 };
 
@@ -6143,12 +6292,12 @@
 	// Fog gate (user request, aug 2026): getTileRegion answers for every tile of the
 	// map, explored or not, so without this an unexplored tile under the map cursor
 	// would name an area the player has no way of seeing yet. Same boundary
-	// WorldSurvey.tileHasPath uses for roads. Place rows are unaffected: settlement
+	// WorldSurvey.tileHasPath uses for roads: the fog as drawn (FogView). Place rows are unaffected: settlement
 	// and location tiles carry IsDiscovered from the start of the campaign, and the
 	// lists themselves are already filtered by the per-entity discovery flag.
 	function info(_state, _tile)
 	{
-		if (_tile == null || !_tile.IsDiscovered) return null;
+		if (!::UnseenBanner.FogView.isSeen(_tile)) return null;
 
 		local region = _state != null ? _state.getTileRegion(_tile) : null;
 		if (region == null || region.Name == "" || region.Center == null) return null;
@@ -6166,7 +6315,7 @@
 		// Ground the company has never come near is a different answer from ground
 		// that belongs to no named area, and the map explorer reaches both: say which
 		// one it is instead of letting the fog gate in info() report "no region here".
-		if (tile != null && !tile.IsDiscovered)
+		if (tile != null && !::UnseenBanner.FogView.isSeen(tile))
 		{
 			::UnseenBanner.sendMessage("interrupt", "", "world.region.unexplored");
 			return;
@@ -6340,10 +6489,12 @@
 		local darkX = 0.0;
 		local darkY = 0.0;
 		local dark = 0;
+		// Explored as drawn on screen, like every other readout of the land (FogView).
+		local memo = ::UnseenBanner.FogView.newMemo();
 
 		foreach( t in _tiles )
 		{
-			if (!t.IsDiscovered)
+			if (!::UnseenBanner.FogView.isSeen(t, memo))
 			{
 				darkX += t.Pos.X;
 				darkY += t.Pos.Y;
@@ -16792,9 +16943,10 @@
 		["combat.ground"] = ["move", "take", "close"],
 		["combat.result"] = ["move", "activate", "details", "lootall", "repeat"],
 		["world"] = ["move", "march", "brake", "enter", "route", "region", "regions", "places", "parties",
-			"radar", "sonar", "tracks", "roads", "terrain", "status", "explorer", "camp", "campdetails", "sheet", "obituary",
-			"relations", "retinue", "menu"],
-		["world.explorer"] = ["move", "recenter", "bearing", "region", "terrain", "radar", "sonar", "list", "travel", "preview", "leave"],
+			"radar", "sonar", "tracks", "roads", "terrain", "zoom", "status", "explorer", "camp", "campdetails", "sheet",
+			"obituary", "relations", "retinue", "menu"],
+		["world.explorer"] = ["move", "recenter", "bearing", "region", "terrain", "zoom", "radar", "sonar", "list", "travel",
+			"preview", "leave"],
 		["world.survey"] = ["move", "details", "nearby", "activate", "pages", "close"],
 		["world.near"] = ["move", "deeper", "details", "back", "activate", "close"],
 		["world.regions"] = ["move", "sections", "details", "activate", "close"],
@@ -18242,6 +18394,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		::UnseenBanner.WorldTracks.reset();
 		::UnseenBanner.WorldRoads.reset();
 		::UnseenBanner.WorldTerrain.reset();
+		::UnseenBanner.WorldZoom.reset();
 		::UnseenBanner.WorldRegion.reset();
 		::UnseenBanner.WorldMove.reset();
 		::UnseenBanner.WorldCursor.reset();
@@ -18274,6 +18427,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		::UnseenBanner.WorldTracks.reset();
 		::UnseenBanner.WorldRoads.reset();
 		::UnseenBanner.WorldTerrain.reset();
+		::UnseenBanner.WorldZoom.reset();
 		::UnseenBanner.WorldRegion.reset();
 		::UnseenBanner.WorldMove.reset();
 		::UnseenBanner.WorldCursor.reset();
@@ -18306,6 +18460,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		::UnseenBanner.WorldTracks.reset();
 		::UnseenBanner.WorldRoads.reset();
 		::UnseenBanner.WorldTerrain.reset();
+		::UnseenBanner.WorldZoom.reset();
 		::UnseenBanner.WorldRegion.reset();
 		::UnseenBanner.WorldMove.reset();
 		::UnseenBanner.WorldCursor.reset();
@@ -18373,6 +18528,8 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		// way, but without the pause gate above it: a company standing still is
 		// precisely when its surroundings are listened to.
 		::UnseenBanner.WorldSonar.tick(this.Time.getRealTimeF(), this);
+		// The zoom readout's fallback for a key release that never arrives.
+		::UnseenBanner.WorldZoom.tick(this.Time.getRealTimeF());
 		// Map explorer (phase 4.6): the camera rides the cursor. Last in the frame and
 		// after the original on purpose - world_state.onUpdate is where the vanilla
 		// camera lock does its own per-frame setPos, and of the two writes the one
@@ -19462,6 +19619,22 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 			if (::UnseenBanner.WorldRegions.isActive()) ::UnseenBanner.WorldRegions.reset();
 		}
 
+		// Page Up and Page Down zoom inside vanilla's handler, on the press. The camera is
+		// read on both sides of it, so the readout knows whether the key moved it; and only
+		// where vanilla zooms at all, so a press it ignored is not taken for the end of
+		// the range. The level is spoken on the release, once however long the key was held.
+		if (mapFree && !this.m.MenuStack.hasBacksteps() && ::UnseenBanner.WorldZoom.handles(code))
+		{
+			if (_key.getState() == 1)
+			{
+				local zoomBefore = ::World.getCamera().Zoom;
+				local zoomHandled = __original(_key);
+				::UnseenBanner.WorldZoom.onPress(code, zoomBefore, this.Time.getRealTimeF());
+				return zoomHandled;
+			}
+			if (_key.getState() == 0) ::UnseenBanner.WorldZoom.onRelease();
+		}
+
 		return __original(_key);
 	}
 });
@@ -19595,6 +19768,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		::UnseenBanner.WorldTracks.reset();
 		::UnseenBanner.WorldRoads.reset();
 		::UnseenBanner.WorldTerrain.reset();
+		::UnseenBanner.WorldZoom.reset();
 		::UnseenBanner.WorldRegion.reset();
 		::UnseenBanner.WorldRegions.reset();
 		::UnseenBanner.WorldRoute.reset();

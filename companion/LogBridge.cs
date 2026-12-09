@@ -356,6 +356,7 @@ namespace TheUnseenBanner.Companion
                     "world.tracks.summary" => ComposeTracksSummary(valor),
                     "world.roads.summary" => ComposeRoadsSummary(valor),
                     "world.terrain.summary" => ComposeTerrainSummary(valor),
+                    "world.zoom" => ComposeZoom(valor, detalle),
                     "world.town.contract" => ComposeTownContract(texto, detalle),
                     // A contract's own screens (the offer, the negotiation) draw its
                     // skulls under the title; detalle carries the count, empty on
@@ -2141,15 +2142,12 @@ namespace TheUnseenBanner.Companion
             return ComposePosition(p.Length > 0 ? p[0] : "0", p.Length > 1 ? p[1] : "-1");
         }
 
-        /// <summary>Name a world tile's terrain, marking a tile the company has never
-        /// come near. The flag is not decoration: vanilla refuses to route through
-        /// unexplored ground and marches in a straight line instead, so knowing a tile
-        /// is still dark tells the player how travelling there will behave.</summary>
-        private static string TerrainWord(string terrain, bool fog)
-        {
-            string name = L10n.T("world.terrain." + terrain);
-            return fog ? L10n.F("world.terrain.unexplored", name) : name;
-        }
+        /// <summary>Name a world tile's terrain, or only say it is unexplored when the
+        /// fog drawn on screen covers it: a sighted player cannot tell what lies under
+        /// the cloud, so the terrain is not named (user request, dic 2026). Squirrel
+        /// decides the fog flag from the drawn fog, not the engine's own flag.</summary>
+        private static string TerrainWord(string terrain, bool fog) =>
+            fog ? L10n.T("world.terrain.unexplored") : L10n.T("world.terrain." + terrain);
 
         /// <summary>Name a place the way the B survey names it, without the trailing
         /// stop, so the same wording can end a sentence or sit inside one.</summary>
@@ -2385,7 +2383,9 @@ namespace TheUnseenBanner.Companion
 
             string target = place.Length > 0
                 ? ComposeCursorPlace(place, At(0))
-                : TerrainWord(terrain, At(3) == "1");
+                : At(3) == "1"
+                    ? L10n.T("world.terrain.unexplored.target")
+                    : TerrainWord(terrain, false);
 
             string spoken = L10n.F("world.cursor.travel", target);
             string position = ComposePosition(At(1), At(2));
@@ -2706,10 +2706,10 @@ namespace TheUnseenBanner.Companion
         /// <summary>Compose Ctrl+G's terrain overview. <paramref name="packed"/> is six
         /// comma-separated sector labels in hex order (north, northeast, southeast, south,
         /// southwest, northwest), each a terrain class, two joined by '+', or "mixed",
-        /// "unexplored" or "edge". Neighbouring sectors with the same label are said once,
-        /// clockwise, starting from the run that holds north: verbosity is the point of
-        /// this readout (user decision, dic 2026), so six sectors rarely cost six
-        /// clauses.</summary>
+        /// "unexplored", "edge" (of the map) or "offscreen" (the edge of the screen).
+        /// Neighbouring sectors with the same label are said once, clockwise, starting
+        /// from the run that holds north: verbosity is the point of this readout (user
+        /// decision, dic 2026), so six sectors rarely cost six clauses.</summary>
         private static string ComposeTerrainSummary(string packed)
         {
             string[] labels = packed.Split(',');
@@ -2747,6 +2747,20 @@ namespace TheUnseenBanner.Companion
                 covered += length;
             }
             return string.Join(" ", clauses);
+        }
+
+        /// <summary>Page Up / Page Down on the map. <paramref name="valor"/> is the camera's
+        /// zoom in tenths: 10 is the normal view, larger is farther out. Said with one
+        /// decimal only when it has one ("Zoom 1", "Zoom 1.5"). <paramref name="detalle"/> is
+        /// "near" or "far" when the key met that end of the range.</summary>
+        private static string ComposeZoom(string valor, string detalle)
+        {
+            int tenths = int.TryParse(valor, out int t) ? t : 10;
+            string level = (tenths / 10.0).ToString("0.#",
+                System.Globalization.CultureInfo.InvariantCulture);
+            return detalle is "near" or "far"
+                ? L10n.F("world.zoom." + detalle, level)
+                : L10n.F("world.zoom", level);
         }
 
         private static string TerrainWords(string label)

@@ -39,13 +39,39 @@ had been chasing.
 
 ### On the map: the lie of the land, with Ctrl+G
 
-`Ctrl+G` describes the terrain around the company, six hexes out in each of
-the six directions you walk: "North: hills. Northeast: mountains. Southeast and
+`Ctrl+G` describes the terrain around the company, over everything the screen
+shows, in each of the six directions you walk: "North: hills. Northeast: mountains. Southeast and
 south: plains. Southwest and northwest: sea." Directions that look the same are
 said together, so the answer stays short. Sea and mountains are named even
 when they cover only part of a direction, since they are what stops a march,
-and ground you have not explored is only called unexplored. With the map
-explorer on, `Ctrl+G` describes the land around the cursor instead.
+and ground you have not explored is only called unexplored. Since it covers
+what is on screen, it reaches farther the more you zoom out. With the map
+explorer on, `Ctrl+G` describes the land around the cursor instead. If the view
+has been left behind and the company is not on screen, `Ctrl+G` says so; `X`
+or `Shift` brings it back.
+
+### On the map: the zoom, with Page Up and Page Down
+
+`Page Up` and `Page Down`, and `+` and `-` on the numpad, zoom the map in and
+out, and now you hear where they leave it: "Zoom 1.5". 1 is the normal view,
+and the number grows as the map pulls back. At either end you also hear
+"closest" or "farthest". Holding the key down says the zoom once, when you let
+go.
+
+`X` now brings the view home as well: besides putting the explorer's cursor
+back on the company, it centres the map on it at the normal zoom, the way
+`Shift` does in the game. Without the explorer, `X` does the same while it
+reads the company's hex.
+
+### On the map: the fog is where you see it
+
+The game marks ground as explored a couple of hexes before it clears the fog
+it draws there, and the mod used to go by that mark. So the map explorer could
+name the terrain of a hex that a sighted player still sees under the cloud,
+and `Ctrl+G` could name mountains no one can see yet. Now the edge of the
+explored land is where the fog is drawn: the explorer says only "Unexplored"
+for a hex under the fog, without its terrain, and `Ctrl+G`, roads and rivers,
+`Z` and the explored share in `Shift+Z` all stop at that same edge.
 
 ### In town: contracts while one is under way
 

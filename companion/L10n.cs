@@ -1608,13 +1608,16 @@ namespace TheUnseenBanner.Companion
             ["world.terrain.16"] = "Shore",
             ["world.terrain.17"] = "Desert",
             ["world.terrain.18"] = "Oasis",
-            // Appended by the map explorer to a tile the company has never come near.
-            ["world.terrain.unexplored"] = "{0}, unexplored",
+            // Said by the map explorer in place of the terrain of a hex under the drawn fog,
+            // whose ground a sighted player cannot see either.
+            ["world.terrain.unexplored"] = "Unexplored",
+            ["world.terrain.unexplored.target"] = "unexplored ground",
             // Ctrl+G: the terrain around the company (or the explorer's cursor) in the six hex
-            // directions, six hexes out. Squirrel sends one label per sector; neighbouring
+            // directions, over the hexes on screen. Squirrel sends one label per sector; neighbouring
             // sectors with the same label are merged here. Kept as short as it can be (user
             // decision, dic 2026): a direction and a word or two, nothing else.
             ["world.terrain.unavailable"] = "Terrain cannot be read right now.",
+            ["world.terrain.offscreen"] = "The company is not on screen. X or Shift brings the view back.",
             ["world.terrain.all"] = "All around: {0}.",
             ["world.terrain.part"] = "{0}: {1}.",
             ["world.terrain.dirs.two"] = "{0} and {1}",
@@ -1632,6 +1635,12 @@ namespace TheUnseenBanner.Companion
             ["world.terrain.class.mixed"] = "mixed ground",
             ["world.terrain.class.unexplored"] = "unexplored",
             ["world.terrain.class.edge"] = "edge of the map",
+            ["world.terrain.class.offscreen"] = "edge of the screen",
+            // Page Up / Page Down: the camera's own zoom parameter, 1 being the normal view
+            // Shift and X return to and larger farther out. At either end the end is named.
+            ["world.zoom"] = "Zoom {0}.",
+            ["world.zoom.near"] = "Zoom {0}, closest.",
+            ["world.zoom.far"] = "Zoom {0}, farthest.",
             // F1 key help. One key per row, navigated like every other list; Squirrel
             // owns which rows a surface has, this owns what each of them says. Keep a
             // row to one sentence: it is read while the player is looking for one key,
@@ -1783,7 +1792,8 @@ namespace TheUnseenBanner.Companion
             ["help.world.sonar"] = "Ctrl plus S turns the map sonar on and off.",
             ["help.world.tracks"] = "Shift plus F names who has crossed the ground in sight, and from which directions.",
             ["help.world.roads"] = "Shift plus R counts the visible road segments in each direction.",
-            ["help.world.terrain"] = "Ctrl plus G describes the terrain around the company, in six directions.",
+            ["help.world.terrain"] = "Ctrl plus G describes the terrain on screen around the company, in six directions.",
+            ["help.world.zoom"] = "Page Up and Page Down zoom the map in and out and say the zoom level, 1 being the normal view; X and Shift return to it.",
             ["help.world.status"] = "F2 opens company status and wounded brothers, including repair and healing times.",
             ["help.world.explorer"] = "M turns the map explorer on and off.",
             ["help.world.camp"] = "T makes or breaks camp.",
@@ -1797,7 +1807,8 @@ namespace TheUnseenBanner.Companion
             ["help.world.explorer.recenter"] = "X recentres the cursor on the company and reads its hex.",
             ["help.world.explorer.bearing"] = "Shift plus X reads the cursor's distance and direction from the company.",
             ["help.world.explorer.region"] = "Z reads the cursor's position within its named region.",
-            ["help.world.explorer.terrain"] = "Ctrl plus G describes the terrain around the cursor, in six directions.",
+            ["help.world.explorer.terrain"] = "Ctrl plus G describes the terrain on screen around the cursor, in six directions.",
+            ["help.world.explorer.zoom"] = "Page Up and Page Down zoom the map in and out and say the zoom level, 1 being the normal view; X and Shift return to it.",
             ["help.world.explorer.radar"] = "L names what the sonar is hearing from the cursor, nearest first; Shift plus L walks back. V reads the details of the one you are on, and Enter travels there.",
             ["help.world.explorer.sonar"] = "Ctrl plus S turns the map sonar on and off.",
             ["help.world.explorer.list"] = "V reads the cursor's hex as a list, one row at a time.",
