@@ -200,6 +200,8 @@
 			name = "Battlefield feedback" },
 		{ page = "general", id = "combat.rolls", kind = "switch", value = true,
 			name = "Hit chance and roll in the combat log" },
+		{ page = "general", id = "readout.order", kind = "order", value = "terrain",
+			name = "Map tile readout, said first" },
 		{ page = "sonar", id = "sonar.master", kind = "switch", value = false,
 			name = "Map sonar" },
 		{ page = "sonar", id = "sonar.settlement", kind = "switch", value = true,
@@ -266,6 +268,8 @@
 				if (d.kind == "switch") setting = Switch(d.id, d.value, d.name);
 				else if (d.kind == "mode")
 					setting = Choice(d.id, d.value, ::UnseenBanner.Options.Modes, d.name);
+				else if (d.kind == "order")
+					setting = Choice(d.id, d.value, ::UnseenBanner.Options.Orders, d.name);
 				else setting = Steps(d.id, d.value, intervals, labels, d.name);
 				pages[d.page].addElement(setting);
 			}
@@ -5298,7 +5302,8 @@
 
 		::UnseenBanner.sendMessage("interrupt", "", "world.cursor.here", "" + tile.Type,
 			this.trackSegment(tile) + "|" + this.lookoutFlag()
-				+ "|" + ::UnseenBanner.WorldSurvey.pathSegment(tile, true));
+				+ "|" + ::UnseenBanner.WorldSurvey.pathSegment(tile, true)
+				+ "|" + ::UnseenBanner.Options.readoutOrder());
 	},
 	// G: walk the company to the cursor tile, mirroring what a click on that hex does in
 	// world_state.onMouseInput — a straight-line march for anything very close or still
@@ -5548,7 +5553,9 @@
 			// terrain: they are a property of the ground, like height on the tactical
 			// cursor. Only a readout the player asked for (X, recentring) reports one on a
 			// neighbouring tile; a sweep step reports the hex it landed on and no more.
-			+ "|" + ::UnseenBanner.WorldSurvey.pathSegment(tile, _includeNear);
+			+ "|" + ::UnseenBanner.WorldSurvey.pathSegment(tile, _includeNear)
+			// The Ctrl+F1 order of terrain, road and trails, applied by the companion.
+			+ "|" + ::UnseenBanner.Options.readoutOrder();
 
 		::UnseenBanner.sendMessage("interrupt", place != null ? place.e.getName() : "",
 			_cat, "" + tile.Type, detail);
@@ -17107,8 +17114,13 @@
 		[48] = -1,
 		[50] = 1
 	},
-	Rows = ["mode", "rolls", "worldsonar", "tutorial"],
+	Rows = ["mode", "rolls", "order", "worldsonar", "tutorial"],
 	Modes = ["both", "sonar", "speech"],
+	// Which fact about the ground a map tile readout says first: its terrain, its
+	// road or river, or the footprints crossing it. Each value fixes the whole order
+	// (the companion owns it, see AddGroundInOrder), so a player picks the one fact
+	// they sweep the map for and hears it at the start of every hex.
+	Orders = ["terrain", "road", "tracks"],
 	// The map sonar's own screen (roadmap 6.1). A sub-list rather than six more rows
 	// on the front screen: the front screen is what a player opens to change one
 	// thing, and burying its two entries under six would cost that every time.
@@ -17209,6 +17221,13 @@
 	{
 		return ::UnseenBanner.Prefs.get("combat.rolls");
 	},
+	// The tile-readout order, rides on every map tile readout for the companion to
+	// apply. Anything not in Orders reads as the default, as mode() does.
+	function readoutOrder()
+	{
+		local value = ::UnseenBanner.Prefs.get("readout.order");
+		return this.Orders.find(value) == null ? "terrain" : value;
+	},
 	// What a front-screen row currently says, so the row and its value readouts
 	// share one answer: the feedback mode's id, or "on"/"off" for the rolls switch.
 	// The navigation-only rows carry no value.
@@ -17216,6 +17235,7 @@
 	{
 		if (_row == "mode") return this.mode();
 		if (_row == "rolls") return this.areRollsShown() ? "on" : "off";
+		if (_row == "order") return this.readoutOrder();
 		// The entry to the map-sonar screen says whether the sonar is on at all, so
 		// the state is heard without opening it.
 		if (_row == "worldsonar")
@@ -17330,6 +17350,17 @@
 		if (this.Rows[this.m.RowIndex] == "rolls")
 		{
 			::UnseenBanner.Prefs.set("combat.rolls", !this.areRollsShown());
+			this.announceValue();
+			return;
+		}
+		if (this.Rows[this.m.RowIndex] == "order")
+		{
+			local at = this.Orders.find(this.readoutOrder());
+			local to = at + _step;
+			if (_wrap) to = (to + this.Orders.len()) % this.Orders.len();
+			else if (to < 0) to = 0;
+			else if (to >= this.Orders.len()) to = this.Orders.len() - 1;
+			::UnseenBanner.Prefs.set("readout.order", this.Orders[to]);
 			this.announceValue();
 			return;
 		}
@@ -17448,6 +17479,12 @@
 		{
 			::UnseenBanner.sendMessage("interrupt", "", "options.switch.value",
 				this.rowValue(row));
+			return;
+		}
+		if (row == "order")
+		{
+			::UnseenBanner.sendMessage("interrupt", "", "options.order.value",
+				this.readoutOrder());
 			return;
 		}
 		::UnseenBanner.sendMessage("interrupt", "", "options.value", this.mode());

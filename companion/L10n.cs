@@ -1160,10 +1160,10 @@ namespace TheUnseenBanner.Companion
             // type; the family words below are what the four sprite sets tell a sighted
             // player without him. The trail's heading is reconstructed from the
             // neighbouring tiles, since the engine reports presence only.
-            ["world.cursor.tracks"] = "Tracks of {0}.",
-            ["world.cursor.trail"] = "The trail continues {0}.",
+            ["world.cursor.tracks"] = "Trails of {0}.",
+            ["world.cursor.tracks.at"] = "Trails of {0} at {1} o'clock.",
+            ["world.cursor.tracks.none"] = "Trails of {0}, here only.",
             ["world.cursor.trail.hour"] = "{0} o'clock",
-            ["world.cursor.trail.none"] = "The trail does not continue into any neighbouring tile.",
             // Shift+F: all currently visible trail segments grouped around the company.
             // Squirrel sends only six direction counts; every spoken word stays here so a
             // translation can change both the compass vocabulary and singular/plural form.
@@ -1270,15 +1270,19 @@ namespace TheUnseenBanner.Companion
             // you know which way it goes; the reading of the hex directions as clock hours
             // is shared with the trails above. The speed effect is spelled out only in the
             // V list, which takes one fact at a time; the one-breath readouts stay short.
-            ["world.path.road.on"] = "On a road, running {0}.",
-            ["world.path.road.on.end"] = "On a road that ends here.",
+            // The cursor's own road, in one short breath: "6 to 12 o'clock road", and a
+            // junction "6 to 12 and 4 o'clock road". {0} is the hour span built by
+            // ComposeHourSpan, without the "o'clock", which is said once at the end.
+            ["world.path.road.on"] = "{0} o'clock road.",
+            ["world.path.road.on.end"] = "Road ends here.",
+            ["world.path.span"] = "{0} to {1}",
             ["world.path.road.near"] = "A road one tile away, {0}.",
             ["world.path.road.entered"] = "Onto a road, running {0}.",
             ["world.path.road.entered.end"] = "Onto a road that ends here.",
             ["world.path.road.left"] = "Off the road.",
             ["world.path.road.effect"] = "A road moves the company half as fast again.",
-            ["world.path.river.on"] = "On a river, running {0}.",
-            ["world.path.river.on.end"] = "On a river that ends here.",
+            ["world.path.river.on"] = "{0} o'clock river.",
+            ["world.path.river.on.end"] = "River ends here.",
             ["world.path.river.near"] = "A river one tile away, {0}.",
             ["world.path.river.entered"] = "Into a river, running {0}.",
             ["world.path.river.entered.end"] = "Into a river that ends here.",
@@ -1663,6 +1667,10 @@ namespace TheUnseenBanner.Companion
             ["options.row.rolls"] = "Hit chance and roll in the combat log: {0}.",
             ["options.row.worldsonar"] = "Map sonar: {0}. Press Enter to open its settings.",
             ["options.row.tutorial"] = "Sound tutorial. Press Enter to open.",
+            ["options.row.order"] = "Map tile readout order: {0}.",
+            ["options.order.terrain"] = "terrain, road, trails",
+            ["options.order.road"] = "road, terrain, trails",
+            ["options.order.tracks"] = "trails, road, terrain",
             ["options.mode.both"] = "sounds and speech",
             ["options.mode.sonar"] = "sounds only",
             ["options.mode.speech"] = "speech only",

@@ -374,6 +374,7 @@ namespace TheUnseenBanner.Companion
                     // already said when the row took focus.
                     "options.value" => L10n.T("options.mode." + valor),
                     "options.switch.value" => L10n.T("options.map.state." + valor),
+                    "options.order.value" => L10n.T("options.order." + valor),
                     "options.map" => ComposeOptionsMapRow(valor, detalle),
                     // Changing a map-sonar setting speaks the new value alone, for the
                     // same reason the battlefield row does: the label was said when the
@@ -1368,6 +1369,7 @@ namespace TheUnseenBanner.Companion
                 // so whether the map is pinging at all is heard without opening it.
                 "worldsonar" => L10n.F("options.row.worldsonar",
                     L10n.T("options.map.state." + mode)),
+                "order" => L10n.F("options.row.order", L10n.T("options.order." + mode)),
                 _ => L10n.T("options.row." + row)
             };
             string result = body + " " + L10n.F("options.position", index, total);
@@ -2223,14 +2225,7 @@ namespace TheUnseenBanner.Companion
 
             var parts = new List<string>();
             foreach (string name in names)
-            {
-                string spoken = L10n.F("world.cursor.tracks", name);
-                var hours = dirsByName[name].ConvertAll(
-                    d => L10n.F("world.cursor.trail.hour", ClockHours[d]));
-                parts.Add(hours.Count == 0
-                    ? spoken + " " + L10n.T("world.cursor.trail.none")
-                    : spoken + " " + L10n.F("world.cursor.trail", JoinWithAnd(hours)));
-            }
+                parts.Add(ComposeTrail(name, dirsByName[name]));
             return string.Join(" ", parts);
         }
 
@@ -2267,12 +2262,9 @@ namespace TheUnseenBanner.Companion
                     continue;
                 }
 
-                var hours = new List<string>();
-                foreach (string d in (e.Length > 2 ? e[2] : "").Split(','))
-                {
-                    if (int.TryParse(d, out int dir) && dir >= 0 && dir < ClockHours.Length)
-                        hours.Add(L10n.F("world.cursor.trail.hour", ClockHours[dir]));
-                }
+                List<int> dirs = ParseDirections(e.Length > 2 ? e[2] : "");
+                var hours = dirs.ConvertAll(
+                    d => L10n.F("world.cursor.trail.hour", ClockHours[d]));
 
                 string spoken;
                 if (state == "near")
@@ -2282,12 +2274,18 @@ namespace TheUnseenBanner.Companion
                     if (hours.Count == 0) continue;
                     spoken = L10n.F("world.path." + kind + ".near", JoinWithAnd(hours));
                 }
+                else if (moving)
+                {
+                    spoken = hours.Count == 0
+                        ? L10n.T("world.path." + kind + ".entered.end")
+                        : L10n.F("world.path." + kind + ".entered", JoinWithAnd(hours));
+                }
                 else
                 {
-                    string stem = moving ? ".entered" : ".on";
-                    spoken = hours.Count == 0
-                        ? L10n.T("world.path." + kind + stem + ".end")
-                        : L10n.F("world.path." + kind + stem, JoinWithAnd(hours));
+                    // The cursor's own road: the short span form, said many times a sweep.
+                    spoken = dirs.Count == 0
+                        ? L10n.T("world.path." + kind + ".on.end")
+                        : L10n.F("world.path." + kind + ".on", ComposeHourSpan(dirs));
                 }
 
                 if (withEffect) spoken += " " + L10n.T("world.path." + kind + ".effect");
@@ -2335,10 +2333,10 @@ namespace TheUnseenBanner.Companion
 
             var parts = new List<string>();
             if (recentered) parts.Add(L10n.T("world.cursor.recentered"));
-            parts.Add(TerrainWord(terrain, At(0) == "1") + ".");
-
-            string paths = ComposePaths(At(6), moving: false);
-            if (paths.Length > 0) parts.Add(paths);
+            AddGroundInOrder(parts, At(7),
+                TerrainWord(terrain, At(0) == "1") + ".",
+                ComposePaths(At(6), moving: false),
+                ComposeCursorTracks(At(4), At(5) == "1"));
 
             if (At(2) == "1") parts.Add(L10n.T("world.cursor.list.self"));
             if (place.Length > 0) parts.Add(ComposeCursorPlace(place, At(1)) + ".");
@@ -2346,10 +2344,25 @@ namespace TheUnseenBanner.Companion
             string parties = ComposeCursorParties(At(3));
             if (parties.Length > 0) parts.Add(parties);
 
-            string tracks = ComposeCursorTracks(At(4), At(5) == "1");
-            if (tracks.Length > 0) parts.Add(tracks);
-
             return string.Join(" ", parts);
+        }
+
+        /// <summary>Add the three facts about the ground itself — terrain, road or river,
+        /// footprints — in the order the player chose in Ctrl+F1 ("terrain", "road" or
+        /// "tracks" first; Options.Orders on the Squirrel side). An unknown or missing
+        /// order, from an older mod, reads as the default: terrain first. Empty clauses
+        /// are skipped, so an ordinary hex is still just its terrain.</summary>
+        private static void AddGroundInOrder(List<string> parts, string order,
+            string terrain, string paths, string tracks)
+        {
+            string[] sequence = order switch
+            {
+                "road" => new[] { paths, terrain, tracks },
+                "tracks" => new[] { tracks, paths, terrain },
+                _ => new[] { terrain, paths, tracks },
+            };
+            foreach (string clause in sequence)
+                if (clause.Length > 0) parts.Add(clause);
         }
 
         /// <summary>Compose the X readout on the plain map: the terrain the company
@@ -2361,14 +2374,11 @@ namespace TheUnseenBanner.Companion
             string[] p = detail.Split('|');
             string At(int i) => i < p.Length ? p[i] : "";
 
-            var parts = new List<string> { TerrainWord(terrain, false) + "." };
-
-            string paths = ComposePaths(At(2), moving: false);
-            if (paths.Length > 0) parts.Add(paths);
-
-            string tracks = ComposeCursorTracks(At(0), At(1) == "1");
-            if (tracks.Length > 0) parts.Add(tracks);
-
+            var parts = new List<string>();
+            AddGroundInOrder(parts, At(3),
+                TerrainWord(terrain, false) + ".",
+                ComposePaths(At(2), moving: false),
+                ComposeCursorTracks(At(0), At(1) == "1"));
             return string.Join(" ", parts);
         }
 
@@ -2417,19 +2427,65 @@ namespace TheUnseenBanner.Companion
         {
             string[] p = detail.Split('|');
             string dirs = p.Length > 0 ? p[0] : "";
-            string spoken = L10n.F("world.cursor.tracks",
-                TrackName(type, p.Length > 1 && p[1] == "1"));
+            return ComposeTrail(TrackName(type, p.Length > 1 && p[1] == "1"),
+                ParseDirections(dirs));
+        }
 
-            var hours = new List<string>();
-            foreach (string d in dirs.Split(','))
+        /// <summary>One kind of footprint and where its trail runs, in one short
+        /// sentence: "Trails of men at 12, 6 and 4 o'clock." The hours keep the order
+        /// the directions arrived in; "o'clock" is said once, at the end.</summary>
+        private static string ComposeTrail(string name, List<int> dirs)
+        {
+            if (dirs.Count == 0) return L10n.F("world.cursor.tracks.none", name);
+            return L10n.F("world.cursor.tracks.at", name,
+                JoinWithAnd(dirs.ConvertAll(d => ClockHours[d].ToString())));
+        }
+
+        /// <summary>Parse a comma-separated list of hex directions, dropping anything out
+        /// of range and any repeat.</summary>
+        private static List<int> ParseDirections(string packed)
+        {
+            var dirs = new List<int>();
+            foreach (string d in packed.Split(','))
             {
-                if (int.TryParse(d, out int dir) && dir >= 0 && dir < ClockHours.Length)
-                    hours.Add(L10n.F("world.cursor.trail.hour", ClockHours[dir]));
+                if (int.TryParse(d, out int dir) && dir >= 0 && dir < ClockHours.Length
+                    && !dirs.Contains(dir))
+                    dirs.Add(dir);
             }
+            return dirs;
+        }
 
-            return hours.Count == 0
-                ? spoken + " " + L10n.T("world.cursor.trail.none")
-                : spoken + " " + L10n.F("world.cursor.trail", JoinWithAnd(hours));
+        /// <summary>The hours a road or river runs, as the span a listener pictures:
+        /// "6 to 12" for a road that goes straight through, "6 to 12 and 4" for a
+        /// junction. A straight pair (two opposite directions) is said first when there
+        /// is one, lower hour first, because it is the road's main line and anything
+        /// else is a branch off it; without one, the first two directions make the
+        /// span. A single direction is just its hour.</summary>
+        private static string ComposeHourSpan(List<int> dirs)
+        {
+            if (dirs.Count == 0) return "";
+            var ordered = new List<int>(dirs);
+            ordered.Sort();
+            if (ordered.Count == 1) return ClockHours[ordered[0]].ToString();
+
+            int a = ordered[0], b = ordered[1];
+            foreach (int d in ordered)
+            {
+                int opposite = (d + 3) % ClockHours.Length;
+                if (ordered.Contains(opposite))
+                {
+                    a = d;
+                    b = opposite;
+                    break;
+                }
+            }
+            if (ClockHours[b] < ClockHours[a]) (a, b) = (b, a);
+
+            var names = new List<string> { L10n.F("world.path.span",
+                ClockHours[a], ClockHours[b]) };
+            foreach (int d in ordered)
+                if (d != a && d != b) names.Add(ClockHours[d].ToString());
+            return JoinWithAnd(names);
         }
 
         /// <summary>Name the target of a route preview: the place standing on the cursor
