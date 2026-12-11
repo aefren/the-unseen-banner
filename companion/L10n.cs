@@ -1932,7 +1932,7 @@ namespace TheUnseenBanner.Companion
             ["help.menu.move"] = "Up, Down, Home and End walk the entries.",
             ["help.menu.activate"] = "Enter activates the focused entry.",
             ["help.menu.adjust"] = "Left and Right change the focused setting, in Options.",
-            ["help.menu.back"] = "Escape goes back one step.",
+            ["help.menu.back"] = "Escape goes back one step; in New Campaign, back one page.",
             ["help.dialog.move"] = "Up, Down, Home and End walk the choices.",
             ["help.dialog.activate"] = "Enter takes the focused choice.",
             ["help.dialog.cancel"] = "Escape takes the secondary choice.",

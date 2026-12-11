@@ -561,16 +561,34 @@
 	function handlesKey(_code)
 	{
 		return _code in ::UnseenBanner.KeyCodes
+			|| _code in this.ListKeys
 			|| (this.m.ActiveModule == "OptionsMenuModule"
 				&& _code in ::UnseenBanner.OptionsKeyCodes)
+			|| (this.m.ActiveModule == "NewCampaignModule"
+				&& _code == this.CancelKey)
 			|| (this.m.PopupOpen && _code == this.CancelKey);
 	},
+	// Home and End jump to the first and last entry of whatever menu list is up. They
+	// live here rather than in the shared KeyCodes table, which also drives the event
+	// and end-of-campaign cursors. No vanilla or MSU binding of them reaches a menu:
+	// MSU's End ("tactical_waitTurn") is disarmed by the mod, and every state hook
+	// consumes the key before vanilla's own switch while a menu is up.
+	ListKeys = {
+		[45] = "home",
+		[44] = "end"
+	},
 	// Escape belongs to vanilla everywhere in these menus — it pops the menu stack,
-	// which is the whole back-navigation path — with one exception: while a popup is
+	// which is the whole back-navigation path — with two exceptions. While a popup is
 	// up it cancels the popup instead, through the dialog's own Cancel button. Vanilla
 	// cannot do this itself; its Escape-cancels-the-popup handler is a keyup bound on
 	// `document` (popup_dialog.js), and the engine never delivers keyboard to this DOM,
 	// so it has never fired for anybody.
+	//
+	// And in New Campaign it presses the wizard's own Previous / Cancel button. Its
+	// three pages are one module, so the stack pop threw the player from the last page
+	// straight out to the main menu, and coming back regenerated the map seed. The
+	// button steps back one page, and on the first page it is Cancel, whose backend
+	// handler is that very stack pop — so Escape still leaves from there.
 	//
 	// This only takes effect in the MAIN menu. In the world and tactical pause menus
 	// MSU binds escape to its own "toggleMenuScreen" keybind, and MSU's onKeyInput
@@ -607,6 +625,7 @@
 	function getKeyName(_code)
 	{
 		if (_code == this.CancelKey) return "escape";
+		if (_code in this.ListKeys) return this.ListKeys[_code];
 		if (_code in ::UnseenBanner.KeyCodes)
 		{
 			return ::UnseenBanner.KeyCodes[_code];

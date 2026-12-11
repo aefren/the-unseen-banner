@@ -32,6 +32,10 @@ var UnseenBannerMenuNav = function ()
 	// is blurred), the forwarded 'enter' would immediately re-open the field;
 	// we swallow one forwarded Enter within a short window to prevent that.
 	this.mEnterExitAt = 0;
+	// The same guard for the Escape that leaves a text field. Escape is ours in New
+	// Campaign (it steps back a page), so a release of it reaching Squirrel once the
+	// field is blurred would throw the player off the page they were typing on.
+	this.mEscapeExitAt = 0;
 };
 
 UnseenBannerMenuNav.prototype.onConnection = function (_handle)
@@ -260,6 +264,22 @@ UnseenBannerMenuNav.prototype.getNewCampaignItems = function ()
 	});
 
 	return items;
+};
+
+// Escape in New Campaign: press the wizard's own Previous / Cancel button, the one
+// in the footer's cancel slot. activateItem then reads the page it lands on, or —
+// from the first page, where the button is Cancel — the main menu announces itself.
+UnseenBannerMenuNav.prototype.goBackNewCampaign = function ()
+{
+	var self = this;
+	var button = null;
+	this.getNewCampaignModule().find('.l-button-bar .l-cancel-button div.ui-control').each(function ()
+	{
+		if (button === null && self.isButton(this))
+			button = $(this);
+	});
+	if (button !== null)
+		this.activateItem({ type: 'button', element: button });
 };
 
 // --- Scenarios ---------------------------------------------------------------
@@ -925,6 +945,10 @@ UnseenBannerMenuNav.prototype.startEditing = function (_item)
 			{
 				self.mEnterExitAt = (new Date()).getTime();
 			}
+			else
+			{
+				self.mEscapeExitAt = (new Date()).getTime();
+			}
 			self.stopEditing();
 			self.announceItem(_item);
 		}
@@ -1184,7 +1208,8 @@ UnseenBannerMenuNav.prototype.setIndex = function (_inPopup, _index)
 };
 
 // Called from main_menu_state.onKeyInput, or the world/tactical equivalents,
-// with "up", "down", "enter" and (for Options only) "left" / "right".
+// with "up", "down", "home", "end", "enter", "left" / "right" (Options only)
+// and "escape" (popups and New Campaign only).
 UnseenBannerMenuNav.prototype.onKeyForwarded = function (_name)
 {
 	// The Enter Name popup closes itself on the field's own Enter/Escape, with no
@@ -1195,12 +1220,26 @@ UnseenBannerMenuNav.prototype.onKeyForwarded = function (_name)
 		this.closePopup(true);
 	}
 
-	// Squirrel only forwards Escape while it believes a popup is up, so this is
-	// always a dismissal — never the menu-stack step back, which stays vanilla's.
+	// Squirrel forwards Escape only while a popup is up, where it dismisses the popup,
+	// and in New Campaign, where it steps back one page. Every other Escape is the
+	// menu-stack step back, which stays vanilla's.
 	if (_name === 'escape')
 	{
 		if (this.mPopup !== null)
+		{
 			this.cancelPopup();
+		}
+		else if (this.mActiveModule === 'NewCampaignModule')
+		{
+			// The release of the Escape that just left a text field (see mEscapeExitAt).
+			if (this.mEscapeExitAt > 0 && ((new Date()).getTime() - this.mEscapeExitAt) < 300)
+			{
+				this.mEscapeExitAt = 0;
+				return;
+			}
+			this.stopEditing();
+			this.goBackNewCampaign();
+		}
 		return;
 	}
 
@@ -1248,11 +1287,15 @@ UnseenBannerMenuNav.prototype.onKeyForwarded = function (_name)
 		return;
 	}
 
-	if (_name !== 'up' && _name !== 'down')
+	if (_name !== 'up' && _name !== 'down' && _name !== 'home' && _name !== 'end')
 		return;
 
 	this.stopEditing();
-	if (index < 0 || index >= items.length)
+	if (_name === 'home')
+		index = 0;
+	else if (_name === 'end')
+		index = items.length - 1;
+	else if (index < 0 || index >= items.length)
 		index = 0;
 	else if (_name === 'down')
 		index = (index + 1) % items.length;
