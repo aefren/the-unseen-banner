@@ -565,7 +565,7 @@
 			|| (this.m.ActiveModule == "OptionsMenuModule"
 				&& _code in ::UnseenBanner.OptionsKeyCodes)
 			|| (this.m.ActiveModule == "NewCampaignModule"
-				&& _code == this.CancelKey)
+				&& (_code == this.InspectKey || _code == this.CancelKey))
 			|| (this.m.PopupOpen && _code == this.CancelKey);
 	},
 	// Home and End jump to the first and last entry of whatever menu list is up. They
@@ -577,6 +577,9 @@
 		[45] = "home",
 		[44] = "end"
 	},
+	// V reads the native explanation of the focused New Campaign option — the tooltip
+	// a mouse hover would show — the same key that opens details everywhere else.
+	InspectKey = 32,
 	// Escape belongs to vanilla everywhere in these menus — it pops the menu stack,
 	// which is the whole back-navigation path — with two exceptions. While a popup is
 	// up it cancels the popup instead, through the dialog's own Cancel button. Vanilla
@@ -625,6 +628,7 @@
 	function getKeyName(_code)
 	{
 		if (_code == this.CancelKey) return "escape";
+		if (_code == this.InspectKey) return "inspect";
 		if (_code in this.ListKeys) return this.ListKeys[_code];
 		if (_code in ::UnseenBanner.KeyCodes)
 		{
@@ -17154,7 +17158,7 @@
 		["world.list"] = ["move", "close"],
 		["world.event"] = ["move", "activate", "hotkeys"],
 		["world.encounter"] = ["move", "activate", "retreat"],
-		["menu"] = ["move", "activate", "adjust", "back"],
+		["menu"] = ["move", "activate", "adjust", "details", "back"],
 		["dialog"] = ["move", "activate", "cancel"]
 	},
 	function isActive()

@@ -38,6 +38,30 @@ var UnseenBannerMenuNav = function ()
 	this.mEscapeExitAt = 0;
 };
 
+// The native explanation behind each New Campaign option: the TooltipIdentifier key
+// vanilla binds to it in NewCampaignMenuModule.bindTooltips. The binding itself keeps
+// its descriptor in a closure, out of reach, so the cursor maps the controls' own
+// stable ids to the same keys. Origins all share one generic tooltip.
+UnseenBannerMenuNav.NewCampaignTooltips = {
+	'cb-difficulty-easy': 'DifficultyEasy',
+	'cb-difficulty-normal': 'DifficultyNormal',
+	'cb-difficulty-hard': 'DifficultyHard',
+	'cb-economic-difficulty-easy': 'EconomicDifficultyEasy',
+	'cb-economic-difficulty-normal': 'EconomicDifficultyNormal',
+	'cb-economic-difficulty-hard': 'EconomicDifficultyHard',
+	'cb-budget-difficulty-easy': 'BudgetDifficultyEasy',
+	'cb-budget-difficulty-normal': 'BudgetDifficultyNormal',
+	'cb-budget-difficulty-hard': 'BudgetDifficultyHard',
+	'cb-iron-man': 'Ironman',
+	'cb-exploration': 'Exploration',
+	'cb-evil-random': 'EvilRandom',
+	'cb-evil-war': 'EvilWar',
+	'cb-evil-greenskins': 'EvilGreenskins',
+	'cb-evil-undead': 'EvilUndead',
+	'cb-evil-crusade': 'EvilCrusade',
+	'cb-extra-late': 'EvilPermanentDestruction'
+};
+
 UnseenBannerMenuNav.prototype.onConnection = function (_handle)
 {
 	this.mSQHandle = _handle;
@@ -264,6 +288,118 @@ UnseenBannerMenuNav.prototype.getNewCampaignItems = function ()
 	});
 
 	return items;
+};
+
+// The description of any origin, not only the checked one. Vanilla renders just the
+// checked origin's text into the description box (row3), so reading the box tied
+// hearing a description to selecting it: comparing origins meant selecting each in
+// turn. The module keeps the list the backend sent — the same entries the box is
+// filled from — and each radio's id carries its index into it (cb-scenario-N). The
+// text is raw BBCode, as in the practice battles; TextCleaner strips it.
+UnseenBannerMenuNav.prototype.getOriginEntry = function (_radio)
+{
+	var match = /^cb-scenario-(\d+)$/.exec(_radio.attr('id') || '');
+	try
+	{
+		var screen = typeof Screens !== 'undefined' ? Screens.MainMenuScreen : null;
+		var module = screen ? screen.getModule('NewCampaignModule') : null;
+		if (match !== null && module && jQuery.isArray(module.mScenarios))
+			return module.mScenarios[parseInt(match[1], 10)] || null;
+	}
+	catch (error)
+	{
+		this.reportDiagnostic('origin entry failed: ' + (error && error.message ? error.message : error));
+	}
+	return null;
+};
+
+UnseenBannerMenuNav.prototype.readOriginDescription = function (_radio)
+{
+	var entry = this.getOriginEntry(_radio);
+	if (entry !== null && typeof entry.Description === 'string')
+		return entry.Description;
+
+	// The box only ever holds the checked origin's text. .html(), not .text(): it is
+	// XBBCODE output whose <br>/<p> tags are the paragraph breaks.
+	if (_radio.is(':checked'))
+		return this.getActiveNewPanel().find('.row3.text-font-medium:first').html() || '';
+	return '';
+};
+
+// An origin's difficulty is drawn as skulls, one to three, under its description —
+// an image with no text at all (starting_scenario.getDifficultyForUI names the file:
+// difficulty_easy / _medium / _hard, and _unknown, a blank image, for Random). Only
+// the level crosses the bridge; the words are the companion's, in L10n. A blank
+// image says nothing on screen, so it says nothing here either.
+UnseenBannerMenuNav.prototype.readOriginDifficulty = function (_radio)
+{
+	var entry = this.getOriginEntry(_radio);
+	var file = entry !== null && typeof entry.Difficulty === 'string' ? entry.Difficulty : '';
+	if (file.length === 0 && _radio.is(':checked'))
+	{
+		// The image under the box only ever shows the checked origin's skulls.
+		var src = this.getActiveNewPanel().find('img.difficulty:first').attr('src') || '';
+		var match = /\/([^\/]+)\.png(?:\?.*)?$/.exec(src);
+		file = match !== null ? match[1] : '';
+	}
+	var level = file.indexOf('difficulty_') === 0 ? file.substring(11) : '';
+	return level === 'easy' || level === 'medium' || level === 'hard' ? level : '';
+};
+
+// The tooltip descriptor vanilla bound to a New Campaign control, or null for the
+// ones that have none (banner arrows, footer buttons).
+UnseenBannerMenuNav.prototype.getNewCampaignTooltip = function (_item)
+{
+	if (typeof TooltipIdentifier === 'undefined')
+		return null;
+	var ids = TooltipIdentifier.MenuScreen.NewCampaign;
+	var key = null;
+	if (_item.type === 'input')
+	{
+		// The only two text fields: the map seed sits in its own tagged row.
+		key = _item.element.closest('.map-seed-control').length > 0 ? 'Seed' : 'CompanyName';
+	}
+	else if (_item.type === 'radio' || _item.type === 'checkbox')
+	{
+		var id = _item.element.attr('id') || '';
+		if (id.indexOf('cb-scenario-') === 0)
+			key = 'StartingScenario';
+		else if (UnseenBannerMenuNav.NewCampaignTooltips.hasOwnProperty(id))
+			key = UnseenBannerMenuNav.NewCampaignTooltips[id];
+	}
+	if (key === null || !(key in ids))
+		return null;
+	return { contentType: 'ui-element', elementId: ids[key] };
+};
+
+UnseenBannerMenuNav.prototype.getTooltipReader = function ()
+{
+	var reader = typeof Screens !== 'undefined' ? Screens.UnseenBannerTooltipNav : null;
+	return reader && typeof reader.showDetail === 'function' ? reader : null;
+};
+
+// V: have the shared tooltip reader query, render and speak the focused option's
+// native tooltip, exactly as it does for a skill or an item in the game proper.
+UnseenBannerMenuNav.prototype.inspectItem = function (_item)
+{
+	var descriptor = this.mActiveModule === 'NewCampaignModule' && _item !== null
+		? this.getNewCampaignTooltip(_item) : null;
+	var reader = this.getTooltipReader();
+	if (descriptor === null || reader === null)
+	{
+		this.sendAnnouncement('tooltip.unavailable', '', '', '');
+		return;
+	}
+	reader.showDetail({ tooltip: descriptor, indice: 1, total: 1, grupo: '' });
+};
+
+// A tooltip V raised stays drawn until something hides it; take it down as soon as
+// the cursor moves or the menu goes, so the screen never shows a stale explanation.
+UnseenBannerMenuNav.prototype.hideTooltipDetail = function ()
+{
+	var reader = this.getTooltipReader();
+	if (reader !== null && typeof reader.hideDetail === 'function')
+		reader.hideDetail();
 };
 
 // Escape in New Campaign: press the wizard's own Previous / Cancel button, the one
@@ -806,13 +942,12 @@ UnseenBannerMenuNav.prototype.readBanner = function ()
 	return name.indexOf('banner_') === 0 ? name.substring(7) : name;
 };
 
-UnseenBannerMenuNav.prototype.announceItem = function (_item)
+UnseenBannerMenuNav.prototype.announceItem = function (_item, _brief)
 {
 	var element = _item.element;
 	var label;
 	var title;
 	var selected;
-	var detail = '';
 
 	if (_item.type === 'map-seed')
 	{
@@ -867,21 +1002,25 @@ UnseenBannerMenuNav.prototype.announceItem = function (_item)
 		label = this.readControlLabel(element);
 		title = this.readControlTitle(element);
 		selected = element.is(':checked');
-		if (selected && (element.attr('name') || '') === 'scenario')
+		if ((element.attr('name') || '') === 'scenario')
 		{
-			// .html(), not .text(): the description is XBBCODE output with
-			// real <br>/<span> tags for paragraph breaks and styling, which
-			// .text() would collapse into one run-on line. TextCleaner on
-			// the companion side strips them before speech.
-			detail = this.getActiveNewPanel().find('.row3.text-font-medium:first').html() || '';
+			// An origin is read as name, state, difficulty, then its whole description,
+			// on every focus and checked or not, so Up and Down alone compare them. No
+			// "Company Origin" prefix: the page header has just said it, and on a list
+			// of sixteen it would come before every name. Enter only checks it (_brief):
+			// the player has just heard the rest, and repeating it would bury the
+			// confirmation. valor packs state|difficulty for the companion to word.
+			var difficulty = _brief ? '' : this.readOriginDifficulty(element);
+			this.sendAnnouncement('menu.origin', label,
+				(selected ? 'sel' : '') + '|' + difficulty,
+				_brief ? '' : this.readOriginDescription(element));
 		}
-		this.sendAnnouncement(
-			selected && detail.length > 0 ? 'menu.option.selected_detail' :
-				(selected ? 'menu.option.selected' : 'menu.option.not_selected'),
-			label,
-			title,
-			detail
-		);
+		else
+		{
+			this.sendAnnouncement(
+				selected ? 'menu.option.selected' : 'menu.option.not_selected',
+				label, title, '');
+		}
 	}
 	else if (_item.type === 'checkbox')
 	{
@@ -1022,7 +1161,7 @@ UnseenBannerMenuNav.prototype.activateItem = function (_item)
 	if (_item.type === 'radio')
 	{
 		element.iCheck('check');
-		this.announceItem(_item);
+		this.announceItem(_item, true);
 	}
 	else if (_item.type === 'checkbox')
 	{
@@ -1175,6 +1314,7 @@ UnseenBannerMenuNav.prototype.onModuleHidden = function (_id)
 	if (this.mActiveModule === _id)
 	{
 		this.stopEditing();
+		this.hideTooltipDetail();
 		// Whatever closed this menu, the popup goes with it. In the world and tactical
 		// pause menus Escape never reaches our Squirrel hook at all — MSU binds it to
 		// its own "toggleMenuScreen" keybind and its onKeyInput wrapper sits OUTSIDE
@@ -1193,6 +1333,7 @@ UnseenBannerMenuNav.prototype.onModuleHidden = function (_id)
 UnseenBannerMenuNav.prototype.onStateExited = function ()
 {
 	this.stopEditing();
+	this.hideTooltipDetail();
 	this.mPopup = null;
 	this.mPopupIndex = -1;
 	this.mActiveModule = null;
@@ -1208,8 +1349,8 @@ UnseenBannerMenuNav.prototype.setIndex = function (_inPopup, _index)
 };
 
 // Called from main_menu_state.onKeyInput, or the world/tactical equivalents,
-// with "up", "down", "home", "end", "enter", "left" / "right" (Options only)
-// and "escape" (popups and New Campaign only).
+// with "up", "down", "home", "end", "enter", "left" / "right" (Options only),
+// "inspect" (V, New Campaign only) and "escape" (popups and New Campaign only).
 UnseenBannerMenuNav.prototype.onKeyForwarded = function (_name)
 {
 	// The Enter Name popup closes itself on the field's own Enter/Escape, with no
@@ -1225,6 +1366,7 @@ UnseenBannerMenuNav.prototype.onKeyForwarded = function (_name)
 	// menu-stack step back, which stays vanilla's.
 	if (_name === 'escape')
 	{
+		this.hideTooltipDetail();
 		if (this.mPopup !== null)
 		{
 			this.cancelPopup();
@@ -1250,6 +1392,12 @@ UnseenBannerMenuNav.prototype.onKeyForwarded = function (_name)
 		return;
 
 	index = inPopup ? this.mPopupIndex : this.mIndices[this.mActiveModule];
+
+	if (_name === 'inspect')
+	{
+		this.inspectItem(index >= 0 && index < items.length ? items[index] : null);
+		return;
+	}
 	if ((_name === 'left' || _name === 'right') && this.mActiveModule === 'OptionsMenuModule')
 	{
 		if (index < 0 || index >= items.length)
@@ -1291,6 +1439,7 @@ UnseenBannerMenuNav.prototype.onKeyForwarded = function (_name)
 		return;
 
 	this.stopEditing();
+	this.hideTooltipDetail();
 	if (_name === 'home')
 		index = 0;
 	else if (_name === 'end')

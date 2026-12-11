@@ -311,6 +311,7 @@ namespace TheUnseenBanner.Companion
                     "world.town.arena.closed" => L10n.F("world.town.arena." + valor, texto),
                     "world.town.port.closed" => L10n.F("world.town.port." + valor, texto),
                     "menu.campaign" => ComposeCampaignEntry(texto, valor, detalle),
+                    "menu.origin" => ComposeOrigin(texto, valor, detalle),
                     "menu.campaign.screen" => ComposeCampaignScreen(texto, valor),
                     "menu.map_seed.copy" => ClipboardService.TrySetText(texto)
                         ? L10n.F("menu.map_seed.copied", texto)
@@ -2035,6 +2036,23 @@ namespace TheUnseenBanner.Companion
             var (fat, fatMax) = Pair(1);
 
             return L10n.F("combat.status", ap, apMax, fat, fatMax);
+        }
+
+        // A New Campaign origin: "Peasant Militia, not selected. Difficulty: easy." and
+        // then the game's description. packed is "sel|level" (state, then easy/medium/
+        // hard or nothing); Enter's confirmation sends no level and no description.
+        private static string ComposeOrigin(string name, string packed, string description)
+        {
+            string[] p = packed.Split('|');
+            bool selected = p.Length > 0 && p[0] == "sel";
+            string level = p.Length > 1 ? p[1] : "";
+
+            string spoken = L10n.F(selected ? "menu.origin.selected" : "menu.origin.not_selected", name);
+            if (level is "easy" or "medium" or "hard")
+                spoken += " " + L10n.T("menu.origin.difficulty." + level);
+            if (description.Length > 0)
+                spoken += " " + description;
+            return spoken;
         }
 
         /// <summary>Compose one row of the Load/Save campaign list. The name is

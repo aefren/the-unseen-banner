@@ -103,7 +103,14 @@ namespace TheUnseenBanner.Companion
             ["menu.screen"] = "{0}. {1}.",
             ["menu.option.selected"] = "{1}: {0}, selected.",
             ["menu.option.not_selected"] = "{1}: {0}, not selected.",
-            ["menu.option.selected_detail"] = "{1}: {0}, selected. {2}",
+            // A company origin in New Campaign: name and state, then its difficulty, then
+            // the game's own description. The difficulty is drawn as one to three skulls
+            // with no text, so these words are the mod's; Random shows none and gets none.
+            ["menu.origin.selected"] = "{0}, selected.",
+            ["menu.origin.not_selected"] = "{0}, not selected.",
+            ["menu.origin.difficulty.easy"] = "Difficulty: easy.",
+            ["menu.origin.difficulty.medium"] = "Difficulty: medium.",
+            ["menu.origin.difficulty.hard"] = "Difficulty: hard.",
             ["menu.checked"] = "{0}, checked.",
             ["menu.not_checked"] = "{0}, not checked.",
             ["menu.value"] = "{1}: {0}.",
@@ -1932,6 +1939,7 @@ namespace TheUnseenBanner.Companion
             ["help.menu.move"] = "Up, Down, Home and End walk the entries.",
             ["help.menu.activate"] = "Enter activates the focused entry.",
             ["help.menu.adjust"] = "Left and Right change the focused setting, in Options.",
+            ["help.menu.details"] = "V explains the focused option, in New Campaign.",
             ["help.menu.back"] = "Escape goes back one step; in New Campaign, back one page.",
             ["help.dialog.move"] = "Up, Down, Home and End walk the choices.",
             ["help.dialog.activate"] = "Enter takes the focused choice.",
