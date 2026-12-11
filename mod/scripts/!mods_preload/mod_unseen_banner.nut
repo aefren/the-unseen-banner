@@ -4334,8 +4334,18 @@
 		local allied = _party.isAlliedWith(player);
 		if (!_party.isAttackable() || (allied && !this.isForcingAttack(_state)))
 		{
-			this.announceUnavailable();
-			return false;
+			// Ctrl is down, so the player asked for the forced attack, but a running
+			// contract forbids it (the click refuses in the same case). Vanilla's click
+			// would quietly fall through to a plain move; here the order the player gave
+			// is refused by name instead, since walking up to the party is not what Ctrl
+			// asked for.
+			if (_party.isAttackable() && allied && _state.m.IsForcingAttack)
+			{
+				::UnseenBanner.sendMessage("interrupt", _party.getName(),
+					"world.interact.forcing.contract");
+				return false;
+			}
+			return this.tryApproachParty(_state, _party);
 		}
 
 		local inRange = player.getDistanceTo(_party)
@@ -4365,6 +4375,49 @@
 
 		::UnseenBanner.sendMessage("interrupt", _party.getName(),
 			inRange ? "world.interact.engaging" : "world.interact.pursuing");
+		return true;
+	},
+	// Enter on a party the company will not fight: a caravan, a friendly patrol (user
+	// decision, dec 2026). This is what a plain click on it does in vanilla — the attack
+	// test fails and onMouseInput falls through to an ordinary march towards the point
+	// clicked, which is where the party stands at that moment. It is a march to a spot,
+	// not a chase: the party walks on and the company stops where it was. AutoAttack is
+	// deliberately not armed, because its arrival branch is the forced-attack funnel that
+	// wipes the faction's relation.
+	function tryApproachParty(_state, _party)
+	{
+		local player = _state.m.Player;
+		local inRange = player.getDistanceTo(_party)
+			<= ::Const.World.CombatSettings.CombatPlayerDistance;
+		this.stopCurrentOrder(_state);
+		if (inRange)
+		{
+			::UnseenBanner.sendMessage("interrupt", _party.getName(),
+				"world.interact.alongside");
+			return true;
+		}
+
+		// The click breaks camp before it moves the company (world_state.onMouseInput);
+		// onCamp stays the one funnel that toggles it and speaks the change.
+		if (::World.Assets.isCamping()) _state.onCamp();
+
+		local packed = ::UnseenBanner.WorldRoute.describe(_state, _party.getTile());
+		if (!this.routeTo(_state, _party))
+		{
+			this.announceUnavailable("world.interact.no_route", _party.getName());
+			return false;
+		}
+
+		// No AutoEnterLocation or AutoAttack owns this journey, so WorldMove needs the
+		// completion flag that matches the march routeTo chose, as for a landmark.
+		if (player.m.Destination != null)
+			::UnseenBanner.WorldMove.m.PendingDirect = true;
+		else
+			::UnseenBanner.WorldMove.m.Pending = true;
+		this.ensureTravelRunning(_state);
+		::UnseenBanner.WorldRoute.setTarget(_party.getName(), "party", _party.getTile());
+		::UnseenBanner.sendRouted("interrupt", _party.getName(),
+			"world.interact.approaching.party", null, null, packed);
 		return true;
 	},
 	function tryEnterLocation(_state, _location)

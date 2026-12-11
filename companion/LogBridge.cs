@@ -2944,6 +2944,11 @@ namespace TheUnseenBanner.Companion
             string action = kind switch
             {
                 "enemy" => L10n.T("world.survey.action.enemy"),
+                // A party the company will not fight: Enter walks to where it stands, and
+                // Ctrl+Enter is vanilla's Ctrl-click attack. A neutral one cannot be
+                // attacked at all (isAttackable is false), so it gets the walk alone.
+                "ally" => L10n.T("world.survey.action.ally"),
+                "neutral" => L10n.T("world.survey.action.neutral"),
                 "settlement" or "location" => L10n.T("world.survey.action.place"),
                 "landmark" => L10n.T("world.survey.action.landmark"),
                 _ => string.Empty,

@@ -887,7 +887,7 @@ namespace TheUnseenBanner.Companion
             // locations and landmarks with Page Up/Down. Shift+B owns currently visible
             // parties. Both lists retain the same item/detail/interaction controls.
             ["world.survey.places.screen"] = "{0}: {1}. Use Up and Down to review; Page Up and Page Down cycle between settlements, locations, landmarks and objectives; V reads details; Enter travels to the selected place, Shift plus Enter measures the trip without ordering it. Press B to close.",
-            ["world.survey.parties.screen"] = "Parties in sight: {0}. Use Up and Down to review, V for details, and Enter to engage. Press Shift plus B to close.",
+            ["world.survey.parties.screen"] = "Parties in sight: {0}. Use Up and Down to review, V for details, and Enter to engage an enemy or go to where any other party is. Press Shift plus B to close.",
             ["world.survey.parties.empty"] = "No parties in sight.",
             ["world.survey.section.settlements"] = "Settlements",
             ["world.survey.section.locations"] = "Locations",
@@ -935,6 +935,8 @@ namespace TheUnseenBanner.Companion
             ["world.radar.company"] = "That is your own company. Press X to bring the cursor back to it.",
             ["world.survey.here"] = "At your position",
             ["world.survey.action.enemy"] = "Press Enter to engage or pursue.",
+            ["world.survey.action.ally"] = "Press Enter to go to where it is, or Control plus Enter to attack it.",
+            ["world.survey.action.neutral"] = "Press Enter to go to where it is.",
             ["world.survey.action.place"] = "Press Enter to approach or enter.",
             ["world.survey.action.landmark"] = "Press Enter to approach.",
             // The nearby list (N): the settlements around a place, worded from THAT place
@@ -1030,7 +1032,12 @@ namespace TheUnseenBanner.Companion
             ["world.interact.entering"] = "Entering {0}.",
             ["world.interact.approaching"] = "Approaching {0}.",
             ["world.interact.already_there"] = "Your company is already at {0}.",
-            ["world.interact.none"] = "Select an enemy party, settlement, location, or landmark first.",
+            // Enter on a party the company will not fight: a march to the spot where it
+            // stands now, as a plain click does. Worded as a spot on purpose, since the
+            // party walks on and the company does not follow it.
+            ["world.interact.approaching.party"] = "Heading to where {0} is now.",
+            ["world.interact.alongside"] = "Your company is already beside {0}.",
+            ["world.interact.none"] = "Select a party, settlement, location, or landmark first.",
             ["world.interact.gone"] = "That target is no longer available.",
             ["world.interact.unavailable"] = "That target cannot be interacted with.",
             // Ctrl plus Enter on an allied party: vanilla Ctrl-click, which is the only
@@ -1038,6 +1045,9 @@ namespace TheUnseenBanner.Companion
             // is wiped on arrival and retreating from the encounter does not undo it, so
             // the order names whose goodwill it spends.
             ["world.interact.forcing"] = "Attacking {0}. This will turn {1} against you.",
+            // Ctrl plus Enter on a party that is not hostile while a contract runs: the
+            // click refuses the forced attack in that case, and so does the mod.
+            ["world.interact.forcing.contract"] = "You cannot attack {0} while a contract is active.",
             ["world.interact.escorting"] = "You cannot do that while escorting another party.",
             ["world.interact.no_route"] = "No route to {0}.",
             // Arriving somewhere that opens no screen at all. Anywhere that does opens
@@ -1843,7 +1853,7 @@ namespace TheUnseenBanner.Companion
             ["help.world.survey.move"] = "Up, Down, Home and End walk the list.",
             ["help.world.survey.details"] = "V opens the focused entry's details as a sub-list; V or Escape closes it again.",
             ["help.world.survey.nearby"] = "N opens what lies around the focused place: the settlements nearest to it, with the bearing and the road measured from there instead of from the company.",
-            ["help.world.survey.activate"] = "Enter travels to the focused place, or chases the focused party. Shift plus Enter, or Shift plus G, measures the trip instead of ordering it. Hold Ctrl to chase a party you are allied with, which breaks that alliance.",
+            ["help.world.survey.activate"] = "Enter travels to the focused place, chases the focused enemy party, or goes to where any other party stands now, without following it. Shift plus Enter, or Shift plus G, measures the trip instead of ordering it. Hold Ctrl to attack a party you are allied with, which breaks that alliance.",
             ["help.world.survey.pages"] = "Page Down and Page Up switch between settlements, locations, landmarks and the objectives your contracts point at.",
             ["help.world.survey.close"] = "B closes the list.",
             ["help.world.near.move"] = "Up, Down, Home and End walk the neighbours, nearest first.",
