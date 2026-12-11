@@ -90,8 +90,10 @@ before starting a serious campaign:
   Settlements, locations and landmarks are announced the first time they come
   into sight, and enemy parties every time they do — and a hostile party already
   in sight says so again each time it closes the gap, so being run down is
-  something you hear coming. Battles fought between other parties are announced
-  as well. Day changes,
+  something you hear coming, and out of sight when it slips away. Every party
+  says how many men it has, and who it is fighting if it is in a battle; battles
+  fought between other parties are announced as well. `Ctrl+G` describes the
+  terrain on screen, and the map's zoom is spoken. Day changes,
   speed changes, pauses and brothers ready to level up are announced as they
   happen, and the day the company settles its wages and rations says who went
   unpaid or hungry and what tomorrow will cost if nothing changes.
@@ -107,8 +109,9 @@ before starting a serious campaign:
 - ✅ **End of campaign**: the victory/defeat screen is navigable.
 - ✅ **Daily upkeep warnings**: food and wages are announced correctly when the
   company is in trouble; a well-supplied company remains quiet.
-- ✅ **Company creation**: origin, company name, banner, both difficulties, the
-  late-game crisis, the seed and the remaining boxes. The banner is announced
+- ✅ **Company creation**: origin (each read in full, with its difficulty, while
+  browsing), company name, banner, both difficulties, the late-game crisis, the
+  seed and the remaining boxes, each explained with `V`. The banner is announced
   only by its number, having no name of its own to read.
 - ✅ **Scenarios**: the nine prepared tactical battles are navigable from the
   menu cursor. Each row reads the battle's name and description; Play remains a
@@ -242,11 +245,14 @@ setting chooses what the tile cursor answers with — sounds and speech, sounds
 only, or speech only — for the facts the mod carries both ways; explicit
 inspection with `V` and `Shift+V` is never affected by it. The second is a
 switch for the hit chance and the roll at the end of each attack in the combat
-log, for players who only want to hear whether it hit. The third, **Map sonar**,
+log, for players who only want to hear whether it hit. The third, **Map tile
+readout order**, picks what a hex on the world map says first — the terrain, the
+road or the trails — for a player who sweeps the map looking for one of them.
+The fourth, **Map sonar**,
 is the world map's own audio (see below); it says whether the sonar is on, and
 opens a screen whose first switch turns it on and off (the same as `Ctrl+S` on
 the map) and whose other rows tune each kind of ping. It is independent of the
-first setting, which is about the battlefield only. The fourth opens a sound
+first setting, which is about the battlefield only. The fifth opens a sound
 tutorial that plays each cue on its own, so the battlefield's and the map's
 sounds can be learned away from a battle or the map: Up and Down walk them, Space plays the focused one.
 Every choice made in this window is remembered when the game closes, and stays
@@ -264,9 +270,11 @@ Mod Settings screen, which is not accessible; there is no need to open it.
 | Key | Action |
 |---|---|
 | Up / Down | Move through the menu or the event's options |
+| Home / End | Jump to the first / last entry |
 | Left / Right | Adjust sliders and resolution (Options only) |
 | Enter | Activate the focused item |
-| Escape | Back / cancel |
+| V | In New Campaign: explain the focused option, with the text the game shows on mouse hover |
+| Escape | Back / cancel; in New Campaign, one page back |
 
 On the **world-map pause menu**, the first entry is the current map seed. Enter
 copies it to the Windows clipboard and confirms the copy aloud. Old or malformed
@@ -283,10 +291,10 @@ accident.
 | Key | Action |
 |---|---|
 | Q W E / A S D | Move the company one neighbouring hex; hold Shift to keep marching; Space stops and pauses. Crossing into another region, or another sector of the current region, is announced automatically |
-| Enter | Enter the settlement or location the company is standing on, or engage a hostile party at contact range; **Ctrl+Enter** attacks a party you are allied with, which breaks that alliance |
+| Enter | Enter the settlement or location the company is standing on, or engage a hostile party at contact range. On a party you will not fight, picked from a list, the company marches to where it stands now, without following it; **Ctrl+Enter** attacks a party you are allied with, which breaks that alliance, except while a contract is active |
 | G | What is left of the march under way: where the company is going, how far is left and roughly how long. It answers at any point of a journey |
 | Shift+G | Measure a trip without ordering it — to the place or party a list has focused, or to the map explorer's cursor |
-| X | The hex the company stands on, in one breath: terrain, any road or river and the way it runs, then each trail of footprints crossing it and the directions it runs. The quick version of V, meant to be tapped between marching steps |
+| X | The hex the company stands on, in one breath: terrain, any road or river and the way it runs, then each trail of footprints crossing it and the directions it runs. The quick version of V, meant to be tapped between marching steps. It also centres the map on the company at the normal zoom |
 | V | The same hex as a navigable list: terrain, roads and rivers, place, parties and trails, one row at a time, with Enter on a place or party |
 | Z | Read the named region and the company's position within it — for example, “East of Glaucious Domain” |
 | Shift+Z | The regions you have explored, as a list: what each one is known to hold, how much of it has been walked and which way the rest of it lies. V or Enter opens a region's known places, Page Down/Page Up switch between land and sea, Shift+Z closes |
@@ -294,10 +302,12 @@ accident.
 | F1 | The keys that work right here (see above); **Ctrl+F1** opens the mod options and the sound tutorial |
 | B | Known places, in four categories: settlements, locations, landmarks and the objectives your contracts point at. Every row includes the place's position within its named region; a settlement row also names its owning faction and how that faction stands with you. Page Down/Page Up switch category, V opens details (V or Escape closes them), N opens what lies around the focused place, Enter travels there or enters, Shift+Enter measures the trip without ordering it, B closes |
 | N | Inside `B` or `Shift+B`: the settlements around the focused place, measured from **it** and not from the company. Escape goes back a step, V opens a neighbour's details (see below) |
-| Shift+B | The parties currently in sight, each with the number of troops its map label shows (“Brigand Raiders, 8 strong”), same navigation |
+| Shift+B | The parties currently in sight, each with the number of troops its map label shows (“Brigand Raiders, 8 strong”) and, if it is in a battle, who it is fighting; same navigation |
+| L / Shift+L | What the map sonar would ping from where it is listening, nearest first, one row per press (Shift+L goes back), each with its own short cue: settlements with how they stand with you (“Settlement, Jaderwall (Hostile)”), camps and ruins, allied and hostile parties, and battles. Works with the sonar off. V opens details, Enter travels there, Shift+Enter measures the trip |
 | Shift+F | Name who has crossed the ground currently inside the company's vision, and the directions each was found in; plain F keeps its native show/hide-tracking action |
 | Shift+R | Count the discovered road segments currently inside the company's vision and group them by direction; plain R still opens factions and relations |
-| Ctrl+G | The terrain around the company in the six directions, six hexes out, in a few words: “North: hills. Northeast: mountains. Southeast and south: plains. Southwest and northwest: sea.” |
+| Ctrl+G | The terrain around the company in the six directions, as far as the screen shows, in a few words: “North: hills. Northeast: mountains. Southeast and south: plains. Southwest and northwest: sea.” |
+| Page Up / Page Down | Zoom the map in and out (native; also numpad + and -) and say the level: “Zoom 1.5”, 1 being the normal view, with “closest” or “farthest” at either end |
 | M | Map explorer on/off (see below) |
 | Ctrl+F1 | Mod options, including **Map sonar**: what pings around the company, and how often |
 | Ctrl+S | Map sonar on/off. It starts off the first time, and is remembered between sessions |
@@ -322,15 +332,15 @@ is under attack. A party allied with the company is named as the ally it is.
 **The map can ping what is around the company.** The sonar starts off the first
 time you play; `Ctrl+S` on the map, or its switch in `Ctrl+F1`, turns it on and
 off, and the game remembers your choice the next time it starts. Settlements, camps and ruins,
-allied parties and hostile parties each have a recorded cue, repeated while the
+allied parties, hostile parties and battles between parties each have a recorded cue, repeated while the
 company is on the map and placed where the thing is: panned left or right by how far east or west
 it lies, pitched slightly up or down by how far north or south, and quieter the
 further off it is. Several sound at once, which is what makes a town to the west
 and a warband to the east two places rather than two rows of a list.
 
 It keeps pinging while the game is paused, because standing still is when a map
-is listened to. `Ctrl+F1` carries a switch and a cadence for each of the four —
-250, 500, 1000, 2000 or 5000 milliseconds — and all four start on, one ping a
+is listened to. `Ctrl+F1` carries a switch and a cadence for each of the five —
+250, 500, 1000, 2000 or 5000 milliseconds — and all five start on, one ping a
 second, so turning the sonar on is enough to hear all of them. `L` keeps naming
 what is around even with the sonar off. Only what the company can see pings: a discovered town or camp, a party
 in sight, the same fog of war the spoken surveys respect. The camps and ruins are
@@ -351,8 +361,8 @@ so you can survey what is around before committing to a march:
 | G | Send the company to the cursor tile, with the route measured aloud; **Shift+G** measures that same trip without ordering it |
 | M | Leave the mode |
 
-**Roads and rivers are read like a trail**, with the directions they run — "on a
-road, running 2 o'clock and 8 o'clock" — because a road is only worth knowing
+**Roads and rivers are read like a trail**, with the directions they run — "2 to
+8 o'clock road" — because a road is only worth knowing
 about once you know which way it goes. They are the map's two travel-speed
 modifiers, a road moving the company half as fast again and a river slowing it by
 a quarter, and neither changes the terrain, so nothing else would tell you. `X`
@@ -375,8 +385,9 @@ vision circle, respects fog of war and groups discovered road hexes by direction
 It also says whether the company is standing on a road. Plain `R` keeps opening
 the factions and relations screen.
 
-`Ctrl+G` describes the lie of the land: the terrain six hexes out in each of the
-six directions the company walks, the way a sighted player takes in a coastline
+`Ctrl+G` describes the lie of the land: the terrain in each of the six directions
+the company walks, over everything the screen shows (so it reaches farther the
+more you zoom out), the way a sighted player takes in a coastline
 or a mountain range at a glance. Each direction gets a word or two, and
 neighbouring directions that look the same are said together, so a whole answer
 is usually a handful of words. Sea and mountains are named even when they cover

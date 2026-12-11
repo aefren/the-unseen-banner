@@ -5,7 +5,7 @@
 ::UnseenBanner <- {
 	ID = "mod_unseen_banner",
 	Name = "The Unseen Banner",
-	Version = "1.5.0",
+	Version = "1.6.0",
 	Mod = null,
 	JSConnection = null,
 	MenuNav = null,

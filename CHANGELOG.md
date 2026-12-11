@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 1.6
+
+Version 1.6 is mostly about the world map. You now hear how many men a party
+has, who it is fighting and when it slips out of sight, how the land lies
+around you, how far the map is zoomed, and how a settlement in the `L` list
+stands with you. Battles between other parties get a sonar cue of their own,
+and `Enter` on a caravan or a friendly patrol walks to it. In battle, an armed
+attack says what else it would hit and why it hits. Starting a campaign is
+easier too: origins read in full while you browse them, `V` explains every
+option, and `Escape` steps back one page. Saves remain compatible with 1.5.
 
 ### In battle: what an attack reaches, and why it hits
 
@@ -73,6 +82,53 @@ explored land is where the fog is drawn: the explorer says only "Unexplored"
 for a hex under the fog, without its terrain, and `Ctrl+G`, roads and rivers,
 `Z` and the explored share in `Shift+Z` all stop at that same edge.
 
+### On the map: who a party is fighting
+
+When two parties clash on the map, the game draws crossed swords over them and
+a sighted player sees at a glance who is fighting whom. Now every party locked
+in a battle says it after its name: "Brigand Raiders, 8 strong, fighting
+Caravan". You hear it in the `Shift+B` and `L` lists, on the map
+explorer's hexes and when a new enemy comes into sight, and `V` on such a party
+starts with who it is fighting.
+
+### On the map: battles have their own sonar cue
+
+The map sonar has a new kind of ping: clashing swords where two parties are
+fighting, one ping per battle however many parties are in it. It has its own
+switch and cadence in the **Map sonar** screen of `Ctrl+F1`, its own entry in
+the sound tutorial, and its own row in the `L` list, which names both sides.
+The parties in the fight keep their usual allied or hostile pings as well.
+
+### On the map: a settlement's standing in the L list
+
+A settlement in the `L` list now says how it stands with you right after its
+name: "Settlement, Jaderwall (Hostile)". It is the same word the `B` list
+gives, from Hostile to Allied, and it tells you whether the gates will open
+before you set off.
+
+### On the map: shorter roads and trails, in the order you choose
+
+The map explorer says the road, river and trails on every hex it crosses, and
+they used to take a long sentence each. They are now short: a road reads "6 to
+12 o'clock road", a junction "6 to 12 and 4 o'clock road", and footprints
+"Trails of men at 12 and 6 o'clock".
+
+A new setting in `Ctrl+F1`, **Map tile readout order**, picks what each hex
+says first: the terrain, the road or the trails. If you sweep the map looking
+for a road, put the road first and you hear it before anything else.
+
+### On the map: Enter on a caravan or a friendly patrol
+
+`Enter` on a party you are not going to fight used to be refused. Now it does
+what a click does in the game: the company marches to where that party stands
+right now. It does not follow the party, which walks on. If you are already
+beside it, you are told so. This works in the `Shift+B` and `L` lists and on
+the map explorer.
+
+`Ctrl+Enter` still attacks an allied party, which breaks the alliance. While a
+contract is active the game does not allow that, and the mod now tells you so
+instead of quietly walking there.
+
 ### In town: contracts while one is under way
 
 The game crashed when you opened, from the town list, an escort contract you
@@ -81,6 +137,34 @@ nothing to settle yet. While you have a contract, the others in the list are
 called locked, as the game greys them out, and opening one says you have to
 finish the current one first, instead of showing an offer you cannot accept.
 The list also catches up at once when you accept or decline a contract.
+
+### New campaign: origins in full, and V on every option
+
+While you browse the company origins, each one now says its name, whether it
+is selected, its difficulty and its whole description. Before, you only heard
+the description after choosing it, so comparing them meant choosing each in
+turn. `Enter` chooses the origin you are on.
+
+`V` in New Campaign explains the option you are on, with the same text the game
+shows when you hover the mouse over it: each difficulty and starting-funds
+level, each late-game crisis, permanent destruction, Ironman (which turns off
+manual saving), the unexplored map, the seed and the company name.
+
+`Escape` now goes back one page in New Campaign, as the game's own Previous
+button does, and only leaves for the main menu from the first page. Before, it
+always went straight back to the main menu, and a seed you had typed was lost.
+
+### Menus: Home and End
+
+`F1` in the menus has always said that `Home` and `End` jump to the first and
+last entry, but they did nothing. They now work in the main menu, New
+Campaign, Scenarios, Load and Save, Options, and their pop-up windows.
+
+### Installing over 1.5
+
+Run `install.bat` from this release; it replaces the files installed by 1.5.
+Saved games are never touched, and `uninstall.bat` still leaves the game as it
+came.
 
 ## 1.5
 
