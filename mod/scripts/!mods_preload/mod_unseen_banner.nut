@@ -1414,6 +1414,79 @@
 	return name + "[[ub-troops:" + troops + "]]";
 };
 
+// Who a party is fighting out on the map, by name (user request, dec 2026). Vanilla
+// shows a battle between two AI parties with one cue only, the clashing swords
+// (party.nut's "combat" sprite, on while getCombatID() != 0); WorldBattle speaks the
+// moment it starts, but afterwards nothing said a warband standing still was locked in
+// a fight. The swords do not say with whom either, but the two sprites sit on top of
+// each other, so a sighted player reads the opponent off the map at a glance.
+//
+// The answer is combat_manager's own book: each battle keeps its parties per faction
+// under the combat ID it stamped on them, and its tick picks opponents as the factions
+// not allied with the attacker's. The same test here, so a third party that joined on
+// either side lands where the battle itself counts it. Names are deduplicated (two bands
+// of "Brigands" are one word to the ear) and a fog-hidden opponent is still named, as
+// WorldBattle does: the fight is one spot, and the thing mauling a party in sight is
+// part of what is seen. Returns null when the party is not fighting, an empty array
+// when it is but the book cannot be read.
+::UnseenBanner.battleOpponents <- function(_party)
+{
+	if (_party == null || !_party.isParty() || !_party.isInCombat()) return null;
+	local names = [];
+	try
+	{
+		local id = _party.getCombatID();
+		local faction = _party.getFaction();
+		foreach( combat in ::World.State.m.Combat.m.Combats )
+		{
+			if (combat.ID != id) continue;
+			foreach( f, refs in combat.Factions )
+			{
+				if (refs == null || refs.len() == 0) continue;
+				if (f == faction || ::World.FactionManager.isAllied(faction, f)) continue;
+				foreach( ref in refs )
+				{
+					if (ref == null || ref.isNull() || !ref.isAlive()) continue;
+					local n = ref.getName();
+					if (names.find(n) == null) names.push(n);
+				}
+			}
+			break;
+		}
+	}
+	catch (error)
+	{
+		::logError("UnseenBanner: could not read the battle of " + _party.getName()
+			+ ": " + error);
+	}
+	return names;
+};
+
+// A party's name the way a listing row says it: the map label (partyName) and, while it
+// is fighting, who against. The state rides a [[ub-fighting:A<tab>B]] marker that the
+// companion's TextCleaner words, the same way [[ub-troops:N]] does, so no hook spells
+// out the phrase. Kept apart from partyName on purpose: names that are stored and said
+// again later ("lost sight of ...") must not carry a fight that has long ended.
+::UnseenBanner.partyLabel <- function(_entity)
+{
+	local name = ::UnseenBanner.partyName(_entity);
+	local opponents = ::UnseenBanner.battleOpponents(_entity);
+	if (opponents == null) return name;
+	return name + "[[ub-fighting:" + ::UnseenBanner.joinTabs(opponents) + "]]";
+};
+
+// Names joined with a tab, which the companion splits the fight marker on. Not "|", ";"
+// or ",": the label also travels inside packed details that are cut on those (the map
+// explorer's tile readout carries a party name in its "|"-separated fields), and a
+// separator of its own keeps the marker from tearing them apart. jsonEscape writes the
+// tab as \t, so the protocol line stays one line.
+::UnseenBanner.joinTabs <- function(_names)
+{
+	local out = "";
+	foreach( i, n in _names ) out += (i == 0 ? "" : "\t") + n;
+	return out;
+};
+
 // World-map perception readout (phase 4.3). Static places and moving parties are two
 // separate tools: B opens known settlements by default and Page Up/Down cycle through
 // settlements, locations and landmarks; Shift+B opens only the parties currently in
@@ -2047,7 +2120,7 @@
 			local kind = e.isAlliedWithPlayer()
 				? "ally"
 				: (e.isAttackable() ? "enemy" : "neutral");
-			items.push(this.item("world.survey.item", ::UnseenBanner.partyName(e), kind,
+			items.push(this.item("world.survey.item", ::UnseenBanner.partyLabel(e), kind,
 				this.posDetail(playerTile, e.getTile()), e));
 		}
 
@@ -2209,7 +2282,8 @@
 
 		local lines = this.buildDetail(it.entity);
 		local relations = this.relationRows(it.entity);
-		local total = lines.len() + relations.len();
+		local fighting = this.fightingRows(it.entity);
+		local total = fighting.len() + lines.len() + relations.len();
 		local detail = [];
 		// Header first, then one line per non-empty tooltip entry, then the relations
 		// rebuilt below. The header names the entity and counts the rows: by the time
@@ -2219,12 +2293,22 @@
 			? "world.inspect.screen.empty"
 			: (total == 1 ? "world.inspect.screen.one" : "world.inspect.screen");
 		detail.push(this.item(header, it.entity.getName(), "" + total));
+		foreach( f in fighting ) detail.push(f);
 		foreach( t in lines ) detail.push(this.item("world.inspect.item", t));
 		foreach( r in relations ) detail.push(r);
 
 		this.m.Detail = detail;
 		this.m.DetailIndex = 0;
 		this.announceItem();
+	},
+	// The battle a party is locked in, as the first row of its details: it is the one
+	// fact the tooltip leaves to the swords drawn on the map, and the state comes before
+	// the description. Empty for anything not fighting.
+	function fightingRows(_entity)
+	{
+		local opponents = ::UnseenBanner.battleOpponents(_entity);
+		if (opponents == null) return [];
+		return [this.item("world.inspect.fighting", ::UnseenBanner.joinTabs(opponents))];
 	},
 	function exitDetail()
 	{
@@ -2521,7 +2605,9 @@
 				// alert on top of it. Its band is recorded so the next one is measured
 				// from here.
 				current[id] <- band;
-				_out.push({ kind = "enemy", name = name, tile = tile });
+				// The sighting is said once, now, so it may carry the fight the party is in;
+				// the stored name (known) stays bare for the later "lost sight" line.
+				_out.push({ kind = "enemy", name = ::UnseenBanner.partyLabel(e), tile = tile });
 				continue;
 			}
 
@@ -3263,7 +3349,7 @@
 		// spoken. It rides the sonar channel, so it never passes through the speech
 		// queue, the de-duplicator or the cleaner - it is a sound, not an utterance.
 		::UnseenBanner.sendMessage("sonar", at.dx + "/" + at.dy, "world.cue");
-		::UnseenBanner.sendMessage("interrupt", ::UnseenBanner.partyName(it.e), "world.radar.item",
+		::UnseenBanner.sendMessage("interrupt", ::UnseenBanner.partyLabel(it.e), "world.radar.item",
 			it.kind,
 			::UnseenBanner.WorldSurvey.posDetail(_originTile, tile)
 				+ "|" + (this.m.Index + 1) + "|" + this.m.Items.len());
@@ -3291,7 +3377,8 @@
 		local survey = ::UnseenBanner.WorldSurvey;
 		local lines = survey.buildDetail(e);
 		local relations = survey.relationRows(e);
-		local total = lines.len() + relations.len();
+		local fighting = survey.fightingRows(e);
+		local total = fighting.len() + lines.len() + relations.len();
 		local detail = [];
 		// Header first, naming the entity and counting the rows: by the time the sub-list
 		// has been walked, the row it was opened from is several keystrokes back.
@@ -3299,6 +3386,7 @@
 			? "world.inspect.screen.empty"
 			: (total == 1 ? "world.inspect.screen.one" : "world.inspect.screen");
 		detail.push(survey.item(header, e.getName(), "" + total));
+		foreach( f in fighting ) detail.push(f);
 		foreach( t in lines ) detail.push(survey.item("world.inspect.item", t));
 		foreach( r in relations ) detail.push(r);
 
@@ -5538,7 +5626,7 @@
 		local parties = this.collectParties(tile, player);
 		local partiesSeg = parties.len() > 0
 			? parties.len() + "," + this.partyKind(parties[0]) + ","
-				+ ::UnseenBanner.partyName(parties[0])
+				+ ::UnseenBanner.partyLabel(parties[0])
 			: "";
 
 		local tracksSeg = this.trackSegment(tile);
@@ -5610,7 +5698,7 @@
 
 		foreach( p in this.collectParties(tile, player) )
 		{
-			rows.push(this.item("world.survey.item", ::UnseenBanner.partyName(p),
+			rows.push(this.item("world.survey.item", ::UnseenBanner.partyLabel(p),
 				this.partyKind(p), pos, p));
 		}
 

@@ -319,6 +319,9 @@ namespace TheUnseenBanner.Companion
                     "world.survey.parties.screen" => ComposeSurveyPartiesScreen(detalle),
                     "world.survey.item" => ComposeSurveyItem(texto, valor, detalle),
                     "world.radar.item" => ComposeRadarItem(texto, valor, detalle),
+                    "world.inspect.fighting" => TextCleaner.JoinOpponents(texto) is { Length: > 0 } foes
+                        ? L10n.F(categoria, foes)
+                        : L10n.T("world.inspect.fighting.unknown"),
                     "world.near.screen" => ComposeNearScreen(texto, detalle),
                     "world.near.item" => ComposeNearItem(texto, valor, detalle),
                     "world.regions.screen" => ComposeRegionsScreen(valor, detalle),

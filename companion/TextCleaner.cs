@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text.RegularExpressions;
 
 namespace TheUnseenBanner.Companion
@@ -32,6 +33,15 @@ namespace TheUnseenBanner.Companion
         // markers above, so the phrase lives in L10n and not in the Squirrel hook.
         private static readonly Regex TroopCount = new(
             @"\[\[ub-troops:(\d+)\]\]",
+            CommonOptions,
+            RegexTimeout);
+
+        // [[ub-fighting:A<tab>B]] follows the name of a party locked in a battle on the
+        // world map, carrying who it is fighting (the swords sprite vanilla draws over
+        // it). Tab-separated because the label also travels inside "|", ";" and ","
+        // packed fields. Resolved before whitespace is normalized, which would eat the tabs.
+        private static readonly Regex Fighting = new(
+            @"\[\[ub-fighting:([^\]]*)\]\]",
             CommonOptions,
             RegexTimeout);
 
@@ -90,6 +100,13 @@ namespace TheUnseenBanner.Companion
                     match => L10n.T("tooltip.icon." + match.Groups[1].Value));
                 cleaned = TroopCount.Replace(cleaned,
                     match => L10n.F("world.party.troops", match.Groups[1].Value));
+                cleaned = Fighting.Replace(cleaned, match =>
+                {
+                    string opponents = JoinOpponents(match.Groups[1].Value);
+                    return opponents.Length == 0
+                        ? L10n.T("world.party.fighting.unknown")
+                        : L10n.F("world.party.fighting", opponents);
+                });
                 cleaned = BbCodeParagraph.Replace(cleaned, "\n");
                 cleaned = BbCodeFormatting.Replace(cleaned, "");
                 cleaned = HtmlBreak.Replace(cleaned, "\n");
@@ -106,6 +123,25 @@ namespace TheUnseenBanner.Companion
             {
                 return text;
             }
+        }
+
+        /// <summary>The opponents of a party in battle, packed tab-separated by the mod,
+        /// as one spoken list: "A", "A and B", "A, B and C". The joiners live in L10n so a
+        /// translation can change them. Empty when the mod could not name anyone.</summary>
+        internal static string JoinOpponents(string packed)
+        {
+            if (string.IsNullOrEmpty(packed)) return string.Empty;
+            var names = new List<string>();
+            foreach (string n in packed.Split('\t'))
+            {
+                string name = n.Trim();
+                if (name.Length > 0) names.Add(name);
+            }
+            if (names.Count == 0) return string.Empty;
+            if (names.Count == 1) return names[0];
+            string head = string.Join(L10n.T("world.party.fighting.separator"),
+                names.GetRange(0, names.Count - 1));
+            return L10n.F("world.party.fighting.last", head, names[names.Count - 1]);
         }
     }
 }

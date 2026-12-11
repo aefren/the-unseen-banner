@@ -989,6 +989,13 @@ namespace TheUnseenBanner.Companion
             // "Brigand Raiders (8)" on screen. The mod sends it as a marker that the
             // central text cleanup turns into this phrase; {0} is the number.
             ["world.party.troops"] = ", {0} strong",
+            // Appended to a party's name in every listing while it is fighting another
+            // party on the map ([[ub-fighting:...]] marker). The separator and the last
+            // joiner build "A, B and C" out of several opponents.
+            ["world.party.fighting"] = ", fighting {0}",
+            ["world.party.fighting.unknown"] = ", in battle",
+            ["world.party.fighting.separator"] = ", ",
+            ["world.party.fighting.last"] = "{0} and {1}",
             // Two AI parties fighting each other out on the map (user request, ago 2026).
             // Vanilla's only cue is the clashing-swords animation over the spot, so this is
             // the whole of it for a blind player: who fell upon whom, and where. The first
@@ -1043,6 +1050,10 @@ namespace TheUnseenBanner.Companion
             ["world.inspect.screen.one"] = "{0}. One detail. Use Up and Down to review, V or Escape to go back.",
             ["world.inspect.screen.empty"] = "{0}. Nothing else known about it. Press V or Escape to go back.",
             ["world.inspect.item"] = "{0}",
+            // First detail of a party locked in a battle on the map: who it is fighting,
+            // which vanilla shows only as crossed swords over the two of them.
+            ["world.inspect.fighting"] = "Fighting {0}.",
+            ["world.inspect.fighting.unknown"] = "In battle.",
             // A settlement's faction relations. Vanilla prints the standing alone and
             // leaves whose standing it is to the banner drawn beside it, so a town read out
             // two unlabelled lines: these name the faction, say what it is to the town, and
