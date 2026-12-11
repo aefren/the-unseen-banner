@@ -2890,6 +2890,7 @@ namespace TheUnseenBanner.Companion
                 "location" => L10n.F("world.radar.item.location", name),
                 "allied" => L10n.F("world.radar.item.allied", name),
                 "hostile" => L10n.F("world.radar.item.hostile", name),
+                "battle" => L10n.F("world.radar.item.battle", name),
                 "company" => L10n.T("world.radar.item.company"),
                 _ => name,
             };

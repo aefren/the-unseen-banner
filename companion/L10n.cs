@@ -926,6 +926,9 @@ namespace TheUnseenBanner.Companion
             ["world.radar.item.location"] = "Location, {0}",
             ["world.radar.item.allied"] = "Allied party, {0}",
             ["world.radar.item.hostile"] = "Enemy party, {0}",
+            // A battle row names the party nearest the listener; its name carries who it
+            // is fighting ([[ub-fighting:...]]), so the row says both sides.
+            ["world.radar.item.battle"] = "Battle, {0}",
             ["world.radar.item.company"] = "Your own company",
             ["world.radar.ordinal"] = "{0} of {1}.",
             ["world.radar.empty"] = "The sonar has nothing in range.",
@@ -1696,6 +1699,8 @@ namespace TheUnseenBanner.Companion
             ["options.map.row.sonar.allied.rate"] = "Allied parties, one ping {0}.",
             ["options.map.row.sonar.hostile"] = "Hostile parties: {0}.",
             ["options.map.row.sonar.hostile.rate"] = "Hostile parties, one ping {0}.",
+            ["options.map.row.sonar.battle"] = "Battles between parties: {0}.",
+            ["options.map.row.sonar.battle.rate"] = "Battles between parties, one ping {0}.",
             ["options.map.row.sonar.company"] = "Your own company, while the map explorer is away from it: {0}.",
             ["options.map.row.sonar.company.rate"] = "Your own company, one ping {0}.",
             ["options.map.state.on"] = "on",
@@ -1727,6 +1732,7 @@ namespace TheUnseenBanner.Companion
             ["options.cue.world.location"] = "Map, camp or ruin",
             ["options.cue.world.allied"] = "Map, allied party",
             ["options.cue.world.hostile"] = "Map, hostile party",
+            ["options.cue.world.battle"] = "Map, a battle between two parties",
             ["options.cue.world.company"] = "Map, your own company, while the map explorer is away from it",
             ["options.cue.world.selected"] = "Map, the row chosen in the L list",
             ["help.context.combat"] = "Battle",

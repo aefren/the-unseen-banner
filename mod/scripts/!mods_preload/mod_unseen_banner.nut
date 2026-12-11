@@ -220,6 +220,10 @@
 			name = "Hostile parties" },
 		{ page = "sonar", id = "sonar.hostile.rate", kind = "rate", value = 1000,
 			name = "Hostile parties, one ping every" },
+		{ page = "sonar", id = "sonar.battle", kind = "switch", value = true,
+			name = "Battles between parties" },
+		{ page = "sonar", id = "sonar.battle.rate", kind = "rate", value = 1000,
+			name = "Battles between parties, one ping every" },
 		{ page = "sonar", id = "sonar.company", kind = "switch", value = true,
 			name = "Your company, while exploring" },
 		{ page = "sonar", id = "sonar.company.rate", kind = "rate", value = 1000,
@@ -2795,8 +2799,8 @@
 };
 
 // Ambient positional audio for the world map (roadmap 6.1, brought forward at the
-// user's request). Three categories — settlements, allied parties, hostile parties —
-// each a recorded cue repeated at a cadence the player picks in Ctrl+F1 and placed in
+// user's request). One category per kind of thing in Order — settlements, camps, allied
+// and hostile parties, battles between parties, the company itself — each a recorded cue repeated at a cadence the player picks in Ctrl+F1 and placed in
 // the stereo field by where the thing lies relative to the company.
 //
 // The division of labour is the one the tactical sonar already uses: Squirrel owns
@@ -2862,7 +2866,11 @@
 	// The cadences offered in the options, in milliseconds. The companion clamps to
 	// the same ends, so adding one here cannot produce a cadence it refuses.
 	Intervals = [250, 500, 1000, 2000, 5000],
-	Order = ["settlement", "location", "allied", "hostile", "company"],
+	// "battle" is a fight between two parties out on the map (user request, dec 2026):
+	// vanilla's clashing swords over them, the one sight on the map that is about an event
+	// rather than a thing. Its parties keep their own allied/hostile pings as well; the
+	// battle cue is the swords, drawn on top of the figures, not instead of them.
+	Order = ["settlement", "location", "allied", "hostile", "battle", "company"],
 	// What intervalOf answers when the stored cadence is not one of Intervals. It is
 	// also the declared default (Prefs.Declared), so a bad value and a fresh install
 	// sound the same.
@@ -2996,7 +3004,7 @@
 	function collect(_player, _originTile)
 	{
 		local found = { settlement = [], location = [], allied = [], hostile = [],
-			company = [] };
+			battle = [], company = [] };
 		// True when the origin is the explorer's cursor rather than the company, which
 		// is what earns the company a ping of its own at the bottom of this function.
 		local fromCursor = !_originTile.isSameTileAs(_player.getTile());
@@ -3040,8 +3048,15 @@
 			}
 		}
 
-		if (on.allied || on.hostile)
+		if (on.allied || on.hostile || on.battle)
 		{
+			// One ping per battle, not per combatant: the parties of a fight stand within
+			// contact range of each other, so two or three cues there would land on the
+			// same spot and sound like one smeared ping. Keyed by the combat ID the
+			// engine stamped on every party in it, kept at the participant nearest the
+			// origin. A battle is heard when any one of its parties is in sight, which is
+			// when its swords are on a sighted player's screen.
+			local battles = {};
 			// Scanned around the COMPANY even when the origin is the cursor, and never
 			// around the cursor: a party can only be in the mix if the company can see
 			// it (kindOf's isHiddenToPlayer gate), so a ball centred on a cursor four
@@ -3059,11 +3074,17 @@
 			foreach( e in ::World.getAllEntitiesAtPos(_player.getPos(), radius) )
 			{
 				local kind = this.kindOf(e, _player);
-				if (kind == null || !on[kind]) continue;
+				if (kind == null) continue;
 				local at = this.offset(_originTile, e.getTile(), e);
 				if (at.d > this.Range) continue;
-				found[kind].push(at);
+				if (on[kind]) found[kind].push(at);
+				if (on.battle && e.isInCombat())
+				{
+					local id = "" + e.getCombatID();
+					if (!(id in battles) || at.d < battles[id].d) battles[id] <- at;
+				}
 			}
+			foreach( at in battles ) found.battle.push(at);
 		}
 
 		foreach( id in this.Order )
@@ -17231,6 +17252,8 @@
 		{ id = "sonar.allied.rate", category = "allied", rate = true },
 		{ id = "sonar.hostile", category = "hostile", rate = false },
 		{ id = "sonar.hostile.rate", category = "hostile", rate = true },
+		{ id = "sonar.battle", category = "battle", rate = false },
+		{ id = "sonar.battle.rate", category = "battle", rate = true },
 		{ id = "sonar.company", category = "company", rate = false },
 		{ id = "sonar.company.rate", category = "company", rate = true }
 	],
@@ -17270,6 +17293,7 @@
 		{ id = "world.location", world = "location" },
 		{ id = "world.allied", world = "allied" },
 		{ id = "world.hostile", world = "hostile" },
+		{ id = "world.battle", world = "battle" },
 		{ id = "world.company", world = "company" },
 		// Not a scene category: the cue that places the row L has just focused.
 		{ id = "world.selected", world = "selected" }

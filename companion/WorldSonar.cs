@@ -36,7 +36,7 @@ namespace TheUnseenBanner.Companion
 
         private static readonly object Sync = new();
         private static readonly string[] CategoryNames =
-            { "settlement", "location", "allied", "hostile", "company" };
+            { "settlement", "location", "allied", "hostile", "battle", "company" };
 
         private static WorldSonarSettings _settings = new();
         private static readonly Dictionary<string, double[]> Samples = new();
@@ -106,6 +106,9 @@ namespace TheUnseenBanner.Companion
                 Load(folder, "location", _settings.LocationSample);
                 Load(folder, "allied", _settings.AlliedSample);
                 Load(folder, "hostile", _settings.HostileSample);
+                // A battle between two parties on the map: one cue per fight, placed on
+                // the nearest of its parties, for the swords vanilla draws over them.
+                Load(folder, "battle", _settings.BattleSample);
                 // The player's own company, pinged only while the map explorer's cursor
                 // is away from it. Its own cue because sharing the allied one made the
                 // anchor indistinguishable from a fifth ally in play.
@@ -579,6 +582,7 @@ namespace TheUnseenBanner.Companion
                 "settlement" => _settings.SettlementGain,
                 "location" => _settings.LocationGain,
                 "allied" => _settings.AlliedGain,
+                "battle" => _settings.BattleGain,
                 "company" => _settings.CompanyGain,
                 "selected" => _settings.SelectedGain,
                 _ => _settings.HostileGain
@@ -691,6 +695,7 @@ namespace TheUnseenBanner.Companion
             public string WorldLocationSample { get; set; } = "locations.wav";
             public string WorldAlliedSample { get; set; } = "allied.wav";
             public string WorldHostileSample { get; set; } = "hostile.wav";
+            public string WorldBattleSample { get; set; } = "battle.wav";
             public string WorldCompanySample { get; set; } = "company.wav";
             public string WorldSelectedSample { get; set; } = "selected.wav";
 
@@ -699,6 +704,7 @@ namespace TheUnseenBanner.Companion
             public double WorldLocationGain { get; set; } = 0.9;
             public double WorldAlliedGain { get; set; } = 1.0;
             public double WorldHostileGain { get; set; } = 1.0;
+            public double WorldBattleGain { get; set; } = 1.0;
             public double WorldCompanyGain { get; set; } = 1.0;
             public double WorldSelectedGain { get; set; } = 1.0;
 
@@ -743,6 +749,7 @@ namespace TheUnseenBanner.Companion
             internal string LocationSample => WorldLocationSample;
             internal string AlliedSample => WorldAlliedSample;
             internal string HostileSample => WorldHostileSample;
+            internal string BattleSample => WorldBattleSample;
             internal string CompanySample => WorldCompanySample;
             internal string SelectedSample => WorldSelectedSample;
             internal double Volume => WorldVolume;
@@ -752,6 +759,7 @@ namespace TheUnseenBanner.Companion
             internal double CompanyGain => WorldCompanyGain;
             internal double SelectedGain => WorldSelectedGain;
             internal double HostileGain => WorldHostileGain;
+            internal double BattleGain => WorldBattleGain;
             internal double PanPerTile => WorldPanPerTile;
             internal double SemitonesPerTile => WorldSemitonesPerTile;
             internal double MaximumSemitones => WorldMaximumSemitones;
@@ -803,6 +811,7 @@ namespace TheUnseenBanner.Companion
                 WorldLocationGain = Math.Clamp(WorldLocationGain, 0.0, 2.0);
                 WorldAlliedGain = Math.Clamp(WorldAlliedGain, 0.0, 2.0);
                 WorldHostileGain = Math.Clamp(WorldHostileGain, 0.0, 2.0);
+                WorldBattleGain = Math.Clamp(WorldBattleGain, 0.0, 2.0);
                 WorldCompanyGain = Math.Clamp(WorldCompanyGain, 0.0, 2.0);
                 WorldSelectedGain = Math.Clamp(WorldSelectedGain, 0.0, 2.0);
                 WorldPanPerTile = Math.Clamp(WorldPanPerTile, 0.0, 1.0);
