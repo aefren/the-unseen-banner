@@ -2901,10 +2901,15 @@ namespace TheUnseenBanner.Companion
             string ordinal = p.Length > 3
                 ? L10n.F("world.radar.ordinal", p[2], p[3])
                 : string.Empty;
+            // Vanilla's word for how a settlement stands with the company, right after
+            // its name: only settlement rows fill it.
+            string relation = p.Length > 4 ? p[4] : "";
 
             string head = kind switch
             {
-                "settlement" => L10n.F("world.radar.item.settlement", name),
+                "settlement" => relation.Length > 0
+                    ? L10n.F("world.radar.item.settlement.relation", name, relation)
+                    : L10n.F("world.radar.item.settlement", name),
                 "location" => L10n.F("world.radar.item.location", name),
                 "allied" => L10n.F("world.radar.item.allied", name),
                 "hostile" => L10n.F("world.radar.item.hostile", name),

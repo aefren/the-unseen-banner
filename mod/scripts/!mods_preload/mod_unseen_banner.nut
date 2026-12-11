@@ -3393,10 +3393,15 @@
 		// spoken. It rides the sonar channel, so it never passes through the speech
 		// queue, the de-duplicator or the cleaner - it is a sound, not an utterance.
 		::UnseenBanner.sendMessage("sonar", at.dx + "/" + at.dy, "world.cue");
+		// A settlement's standing rides beside its name (user request, dec 2026), the same
+		// vanilla word B's rows close with: whether the gate will open is the first thing
+		// a town found by ear has to answer. Last in the pack so the field stays additive.
+		local relation = it.kind == "settlement"
+			? ::UnseenBanner.WorldSurvey.relationWord(it.e) : "";
 		::UnseenBanner.sendMessage("interrupt", ::UnseenBanner.partyLabel(it.e), "world.radar.item",
 			it.kind,
 			::UnseenBanner.WorldSurvey.posDetail(_originTile, tile)
-				+ "|" + (this.m.Index + 1) + "|" + this.m.Items.len());
+				+ "|" + (this.m.Index + 1) + "|" + this.m.Items.len() + "|" + relation);
 	},
 	// V drills into the focused row. The rows are built by the B survey's own helpers —
 	// the flattened native tooltip and its rebuilt faction relations — so a settlement

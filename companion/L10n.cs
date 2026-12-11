@@ -930,6 +930,8 @@ namespace TheUnseenBanner.Companion
             // screen announces one category at a time: this list deliberately mixes all
             // of them in one sweep ordered by distance, so the kind is half the answer.
             ["world.radar.item.settlement"] = "Settlement, {0}",
+            // {1} is vanilla's standing word, Hostile through Allied, beside the name.
+            ["world.radar.item.settlement.relation"] = "Settlement, {0} ({1})",
             ["world.radar.item.location"] = "Location, {0}",
             ["world.radar.item.allied"] = "Allied party, {0}",
             ["world.radar.item.hostile"] = "Enemy party, {0}",
