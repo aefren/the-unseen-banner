@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Tactical inventory and loot
+
+- P and I open the active brother's ground items and equipment. Page through
+  equipment, backpack and ground to equip, store, exchange or drop items.
+  Each action announces its action point cost before confirmation.
+- The results list now includes the company stash. Move items back to the
+  loot pile to make room. Leaving with returned items asks for confirmation.
+
 ### Inventory and backpack
 
 - In C/I and shops, stash numbering counts only the filtered items. The

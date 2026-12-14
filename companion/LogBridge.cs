@@ -307,6 +307,7 @@ namespace TheUnseenBanner.Companion
                     "combat.result.stat" => ComposeResultStat(texto, valor, detalle),
                     "combat.result.casualty" => ComposeResultCasualty(texto, valor, detalle),
                     "combat.result.loot.item" => ComposeResultLootItem(texto, valor, detalle),
+                    "combat.result.stash.item" => ComposeResultLootItem(texto, valor, detalle, true),
                     "world.town.screen" => ComposeTownScreen(texto, valor),
                     "world.town.arena.closed" => L10n.F("world.town.arena." + valor, texto),
                     "world.town.port.closed" => L10n.F("world.town.port." + valor, texto),
@@ -3904,7 +3905,7 @@ namespace TheUnseenBanner.Companion
         /// "index|total|condition|conditionMax|value|amount"; condition is empty for
         /// items that do not degrade, so durability is only spoken when it exists.
         /// The category text comes from the game itself and is spoken verbatim.</summary>
-        private static string ComposeResultLootItem(string name, string category, string detail)
+        private static string ComposeResultLootItem(string name, string category, string detail, bool stash = false)
         {
             string[] p = detail.Split('|');
             string index = p.Length > 0 ? p[0] : "1";
@@ -3921,7 +3922,7 @@ namespace TheUnseenBanner.Companion
             if (value.Length > 0 && value != "0")
                 result += " " + L10n.F("combat.result.loot.item.value", value);
             result += " " + L10n.F("combat.result.loot.item.position", index, total);
-            return result + " " + L10n.T("combat.result.loot.item.take");
+            return result + " " + L10n.T(stash ? "combat.result.stash.return" : "combat.result.loot.item.take");
         }
     }
 }

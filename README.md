@@ -629,7 +629,7 @@ the button.
 | Shift+A | Read every unlocked bag slot of that unit, including empty slots and the extra slots from Bags and Belts |
 | Shift+W | Read that unit's body and head armour, including item names and current/maximum durability |
 | G | Confirm on the cursor tile: move there, or use the armed skill |
-| P | Open the pickable items under the active brother; Up/Down chooses one, Enter moves it to the backpack, P or Escape closes |
+| P / I | Open ground items under the active brother (P) or equipment (I). Page Down/Page Up cycle equipment, backpack and ground. Up/Down or Home/End select a row. V reads the item and T reports action points and fatigue. Enter opens actions, Up/Down reads costs and Enter confirms. Escape backs out, I closes |
 | T | Active brother's live resources: action points and fatigue |
 | Shift+T | Unit under the cursor: whether it is acting now, has finished its turn or acts in N turns, plus current/maximum fatigue |
 | Tab | Turn order for the round; each enemy is named with the weapon it carries |
@@ -637,7 +637,7 @@ the button.
 | Shift+B | Enemies adjacent to the cursor tile, each with its equipped weapon and clock direction (would I be surrounded if I moved there?) |
 | Ctrl+B | Allies adjacent to the cursor tile, each with its equipped weapon and clock direction; the active man is left out |
 | Number row / numpad | Use skill 1-10 (the game's native shortcut) |
-| C / I | Character sheet (see above) |
+| C | Character sheet (see above) |
 | R | End round (native; its confirmation dialog is navigable) |
 | Space | Wait turn (native) |
 | F1 | The keys that work right here (see above); **Ctrl+F1** opens the mod options and the sound tutorial |
@@ -750,7 +750,9 @@ and Escape retreats when the encounter allows it.
 | Key | Action |
 |---|---|
 | Up / Down / Home / End | Walk the outcome, the fallen, the survivors (kills, XP, damage dealt and received, injuries) and loot |
-| Enter | Activate the focused button, or take exactly the focused loot item |
+| Page Down / Page Up | Jump between the outcome, statistics, loot and company stash when available |
+| Enter | Take a loot item, move a stash item back to the pile, or activate the focused button |
+| Escape | Back out of details or focus Leave. If items moved out of the stash remain in the pile, Cancel is selected. Down then Enter leaves them behind |
 | V | On a brother, walk every tooltip of his card (portrait, level up, wounds, each injury, the four figures; V again goes back). On a loot item, read its native tooltip |
 | L | Loot everything |
 | R | Repeat the current row |

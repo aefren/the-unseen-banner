@@ -13301,65 +13301,79 @@
 	}
 };
 
-// Ground-item pickup (tactical). P opens the objects physically lying under the
-// active brother, Up/Down selects one and Enter moves exactly that object into the
-// first free bag slot. The mutation goes through CharacterScreen's native
-// onDropInventoryItemIntoBag endpoint rather than moving item references here: that
-// funnel enforces active-brother ownership, action-point cost, Quick Hands, bag
-// capacity, isChangeableInBattle/isAllowedInBag and rollback on every failure.
-//
-// This list deliberately reads the ACTIVE brother's tile, not TileCursor.m.CursorTile.
-// Battle Brothers only permits ground inventory changes where the actor stands, so
-// allowing the survey cursor to pick something five tiles away would invent a power
-// the mouse interface does not have. P is unbound in vanilla tactical mode (it opens
-// the Retinue only on the world map).
+// Modal inventory for the active brother. Leave the survey cursor untouched.
 ::UnseenBanner.GroundPickup <- {
 	m = {
-		Active = false,
-		Items = null,
-		ItemIndex = 0,
-		ActorID = -1,
-		PendingRelease = -1
+		Active = false, ActorID = -1, PendingRelease = -1, ClosedAt = 0.0,
+		Page = 0, Index = 0, Rows = null, Actions = null, Choice = 0,
+		Held = {}
 	},
-	ToggleKey = 26, // p
-	ActionKey = 39, // enter
-	CancelKey = 41, // escape
-	MoveKeys = {
-		[49] = "up",
-		[51] = "down",
-		[45] = "home",
-		[44] = "end"
+	Keys = {
+		[26] = "ground", [19] = "inventory", [41] = "back", [39] = "enter",
+		[46] = "prev", [47] = "next", [49] = "up", [51] = "down",
+		[45] = "home", [44] = "end", [32] = "detail", [30] = "status"
 	},
-	function isActive()
-	{
-		return this.m.Active;
-	},
+	SlotNames = ["mainhand", "offhand", "head", "body", "accessory", "ammo"],
+	// A held key arrives as a stream of presses a few dozen ms apart, after an
+	// initial delay of about half a second. A press within this window of the
+	// previous press of the same key is that stream, not a new tap.
+	RepeatWindow = 0.6,
+	// How long the closing key's release may take to land after I or Escape
+	// closed the list. MSU acts on that release unless input is still locked.
+	CloseLockSeconds = 1.0,
+	function isActive() { return this.m.Active; },
 	function handles(_code)
 	{
-		if (this.m.PendingRelease == _code) return true;
-		if (!this.m.Active) return _code == this.ToggleKey;
-		return _code == this.ToggleKey || _code == this.ActionKey
-			|| _code == this.CancelKey || (_code in this.MoveKeys);
+		if (!(_code in this.Keys)) return false;
+		return this.m.Active || this.Keys[_code] == "ground" || this.Keys[_code] == "inventory";
 	},
-	function clear()
+	// Held Enter must not confirm the action it just opened, and held P/I must
+	// not flap the list open and shut. Not a release latch: MSU and the engine
+	// eat the release of natively bound keys (T, Page Up/Down), which would
+	// leave such a key dead after one press. Arrows keep their auto-repeat.
+	function isHeldRepeat(_code, _now)
 	{
-		this.m.Active = false;
-		this.m.Items = null;
-		this.m.ItemIndex = 0;
-		this.m.ActorID = -1;
+		local key = this.Keys[_code];
+		if (key == "up" || key == "down") return false;
+		local held = _code in this.m.Held && _now - this.m.Held[_code] < this.RepeatWindow;
+		this.m.Held[_code] <- _now;
+		return held;
+	},
+	function releaseHeld(_code)
+	{
+		if (_code in this.m.Held) delete this.m.Held[_code];
+	},
+	// MSU dispatches its vanilla keybinds from a wrapper outside ours, on the
+	// release: I would open the character screen, Enter end the turn, Escape
+	// open the pause menu. Lock input while the list is open, and briefly after
+	// it closes, until the closing key's release has reached us.
+	function locksInput()
+	{
+		if (this.m.Active) return true;
+		if (this.m.PendingRelease < 0) return false;
+		if (::Time.getRealTimeF() - this.m.ClosedAt < this.CloseLockSeconds) return true;
+		this.m.PendingRelease = -1;
+		return false;
 	},
 	function reset()
 	{
-		this.clear();
+		this.m.Active = false;
+		this.m.ActorID = -1;
 		this.m.PendingRelease = -1;
+		this.m.Rows = null;
+		this.m.Actions = null;
+		this.m.Held = {};
 	},
 	function close(_announce = false, _release = -1)
 	{
-		local was = this.m.Active;
-		this.clear();
-		if (_release >= 0) this.m.PendingRelease = _release;
-		if (was && _announce)
-			::UnseenBanner.sendMessage("interrupt", "", "combat.ground.closed");
+		if (!this.m.Active) return;
+		local held = this.m.Held;
+		this.reset();
+		this.m.Held = held;
+		this.m.PendingRelease = _release;
+		this.m.ClosedAt = ::Time.getRealTimeF();
+		::UnseenBanner.TooltipNav.hide();
+		if (_announce) ::UnseenBanner.sendMessage("interrupt", "", "combat.ground.closed");
 	},
 	function consumeRelease(_code)
 	{
@@ -13367,142 +13381,194 @@
 		this.m.PendingRelease = -1;
 		return true;
 	},
-	// Only list objects the native ground->bag path can ever accept. AP and free
-	// space are dynamic constraints and remain visible as a cost / native error;
-	// intrinsic non-bag or non-changeable objects are not offered as pickable.
-	function build(_active)
+	function rows(_actor)
 	{
+		local inv = _actor.getItems();
 		local rows = [];
-		local tile = _active != null ? _active.getTile() : null;
-		if (tile != null && tile.Items != null)
+		if (this.m.Page == 0)
 		{
-			foreach( item in tile.Items )
-			{
-				if (item == null || !item.isChangeableInBattle()
-					|| !item.isAllowedInBag()) continue;
-				rows.push({
-					item = item,
-					id = item.getInstanceID(),
-					name = item.getName()
-				});
-			}
+			local s = ::Const.ItemSlot;
+			foreach (slot in [s.Mainhand, s.Offhand, s.Head, s.Body, s.Accessory, s.Ammo])
+				rows.push({ obj = inv.getItemAtSlot(slot), slot = slot });
 		}
-		this.m.Items = rows;
-		if (this.m.ItemIndex < 0) this.m.ItemIndex = 0;
-		if (rows.len() > 0 && this.m.ItemIndex >= rows.len())
-			this.m.ItemIndex = rows.len() - 1;
+		else if (this.m.Page == 1)
+		{
+			for (local i = 0; i < inv.getUnlockedBagSlots(); i += 1)
+				rows.push({ obj = inv.getItemAtBagSlot(i), slot = i });
+		}
+		else if (_actor.getTile().Items != null)
+		{
+			foreach (obj in _actor.getTile().Items)
+				if (obj != null) rows.push({ obj = obj, slot = null });
+		}
+		foreach (row in rows)
+		{
+			if (row.obj == -1) row.obj = null;
+			row.id <- row.obj == null ? null : row.obj.getInstanceID();
+		}
+		return rows;
 	},
-	function current()
+	function refresh(_actor)
 	{
-		if (this.m.Items == null || this.m.Items.len() == 0) return null;
-		if (this.m.ItemIndex < 0 || this.m.ItemIndex >= this.m.Items.len()) return null;
-		return this.m.Items[this.m.ItemIndex];
+		this.m.Actions = null;
+		this.m.Rows = this.rows(_actor);
+		this.m.Index = ::Math.max(0, ::Math.min(this.m.Index, this.m.Rows.len() - 1));
 	},
-	function open(_active, _state)
+	function announce()
 	{
-		if (_active == null || _active.getTile() == null)
+		local m = this.m;
+		if (m.Actions != null)
+		{
+			local a = m.Actions[m.Choice];
+			::UnseenBanner.sendMessage("interrupt", a.name, "combat.pack." + a.kind,
+				"" + a.cost, a.slot == null ? "" : "" + (a.slot + 1));
+			return;
+		}
+		if (m.Rows.len() == 0)
 		{
 			::UnseenBanner.sendMessage("interrupt", "", "combat.ground.none");
 			return;
 		}
-		if (_state != null && _state.getSelectedSkillID() != null)
+		local obj = m.Rows[m.Index].obj;
+		if (m.Page == 2)
+			::UnseenBanner.sendMessage("interrupt", obj.getName(), "combat.pack.ground",
+				"" + (m.Index + 1), "" + m.Rows.len());
+		else
+			::UnseenBanner.sendMessage("interrupt", obj == null ? "" : obj.getName(),
+				m.Page == 0 ? "world.character.equipment.slot" : "world.character.bag.slot",
+				m.Page == 0 ? this.SlotNames[m.Index] : "" + (m.Index + 1),
+				obj == null ? "" : ::UnseenBanner.itemSummary(obj));
+	},
+	function actions(_actor, _screen, _obj)
+	{
+		local inv = _actor.getItems();
+		local out = [];
+		if (_obj == null || !_obj.isChangeableInBattle()) return out;
+		local slot = _obj.getSlotType();
+		local cost = inv.getActionCost([_obj]);
+		if (this.m.Page != 0 && slot != ::Const.ItemSlot.None && slot != ::Const.ItemSlot.Bag)
+		{
+			local targets = _screen.helper_queryEquipmentTargetItems(inv, _obj);
+			out.push({ kind = "equip", name = _obj.getName(), slot = null,
+				cost = inv.getActionCost([_obj, targets.firstItem, targets.secondItem]) });
+		}
+		if (this.m.Page != 1 && _obj.isAllowedInBag())
+		{
+			if (inv.hasEmptySlot(::Const.ItemSlot.Bag))
+				out.push({ kind = "store", name = _obj.getName(), slot = null, cost = cost });
+			if (this.m.Page == 2)
+			{
+				for (local i = 0; i < inv.getUnlockedBagSlots(); i += 1)
+				{
+					local other = inv.getItemAtBagSlot(i);
+					if (other == null || other == -1 || !other.isChangeableInBattle()) continue;
+					out.push({ kind = "swap", name = other.getName(), slot = i,
+						target = other.getInstanceID(), cost = inv.getActionCost([_obj, other]) });
+				}
+			}
+		}
+		if (this.m.Page != 2)
+			out.push({ kind = "drop", name = _obj.getName(), slot = null, cost = cost });
+		return out;
+	},
+	function execute(_actor, _screen, _row)
+	{
+		local m = this.m;
+		local a = m.Actions[m.Choice];
+		local id = _row.id;
+		local who = _actor.getID();
+		local result = null;
+		if (a.kind == "equip")
+			result = m.Page == 2 ? _screen.onEquipInventoryItem([who, id, null])
+				: _screen.onEquipBagItem([who, id, _row.slot]);
+		else if (a.kind == "drop")
+			result = m.Page == 1 ? _screen.onDropBagItemIntoInventory([who, id, _row.slot, null])
+				: _screen.onDropPaperdollItem([who, id, null]);
+		else if (m.Page == 0)
+			result = _screen.onDropPaperdollItemIntoBag([who, id, null]);
+		else
+		{
+			local target = a.slot == null ? null : _actor.getItems().getItemAtBagSlot(a.slot);
+			if (a.slot == null || (target != null && target != -1 && target.getInstanceID() == a.target))
+				result = _screen.onDropInventoryItemIntoBag([who, id, null, a.slot]);
+		}
+		this.refresh(_actor);
+		if (typeof result != "table" || "error" in result)
+			::UnseenBanner.sendMessage("interrupt", "", "world.inventory.error",
+				typeof result == "table" && "code" in result ? "" + result.code : "0");
+		else
+			::UnseenBanner.sendMessage("interrupt", _row.obj.getName(), "combat.pack.done." + a.kind,
+				"" + _actor.getActionPoints());
+	},
+	function onKey(_code, _active, _state, _screen)
+	{
+		local m = this.m;
+		local key = this.Keys[_code];
+		if (_active == null || !_active.isPlayerControlled() || _active.getTile() == null
+			|| _screen == null || !_screen.isInGroundMode() || (m.Active && m.ActorID != _active.getID()))
+		{
+			this.close(true, _code);
+			return;
+		}
+		if (!m.Active && ::UnseenBanner.armedSkill(_state, _active) != null)
 		{
 			::UnseenBanner.sendMessage("interrupt", "", "combat.ground.skill_armed");
 			return;
 		}
-
-		this.m.ItemIndex = 0;
-		this.build(_active);
-		if (this.m.Items.len() == 0)
-		{
-			::UnseenBanner.sendMessage("interrupt", "", "combat.ground.none");
-			return;
-		}
-
-		this.m.Active = true;
-		this.m.ActorID = _active.getID();
-		this.announce(true, _active);
-	},
-	function announce(_opened, _active)
-	{
-		local row = this.current();
-		if (row == null || _active == null) return;
-		local cost = _active.getItems().getActionCost([row.item]);
-		local detail = (this.m.ItemIndex + 1) + "|" + this.m.Items.len()
-			+ "|" + (_opened ? "1" : "0");
-		::UnseenBanner.sendMessage("interrupt", row.name, "combat.ground.item",
-			"" + cost, detail);
-	},
-	function move(_code, _active)
-	{
-		if (this.m.Items == null || this.m.Items.len() == 0) return;
-		local dir = this.MoveKeys[_code];
-		if (dir == "up") this.m.ItemIndex -= 1;
-		else if (dir == "down") this.m.ItemIndex += 1;
-		else if (dir == "home") this.m.ItemIndex = 0;
-		else this.m.ItemIndex = this.m.Items.len() - 1;
-		if (this.m.ItemIndex < 0) this.m.ItemIndex = 0;
-		if (this.m.ItemIndex >= this.m.Items.len())
-			this.m.ItemIndex = this.m.Items.len() - 1;
-		this.announce(false, _active);
-	},
-	function errorCode(_result)
-	{
-		if (typeof _result == "table" && "error" in _result)
-			return "code" in _result ? "" + _result.code : "0";
-		return "0";
-	},
-	function take(_active, _screen)
-	{
-		local row = this.current();
-		if (row == null || _active == null || _active.getID() != this.m.ActorID
-			|| _screen == null || !_screen.isInGroundMode())
-		{
-			this.close(false, this.ActionKey);
-			::UnseenBanner.sendMessage("interrupt", "", "world.inventory.error", "0");
-			return;
-		}
-
-		// Null source/target indices ask the native endpoint for this instance ID and
-		// the first empty bag slot; it still verifies that the item remains on this
-		// actor's current tile before spending anything.
-		local result = _screen.onDropInventoryItemIntoBag([
-			_active.getID(), row.id, null, null
-		]);
-		if (typeof result != "table" || "error" in result)
-		{
-			::UnseenBanner.sendMessage("interrupt", "", "world.inventory.error",
-				this.errorCode(result));
-			return;
-		}
-
-		local name = row.name;
-		this.build(_active);
-		if (this.m.Items.len() == 0) this.close(false, this.ActionKey);
-		::UnseenBanner.sendMessage("interrupt", name, "combat.ground.taken",
-			"" + _active.getActionPoints());
-	},
-	function onKey(_code, _active, _state, _screen)
-	{
-		if (_code == this.ToggleKey)
-		{
-			if (this.m.Active) this.close(true, _code);
-			else this.open(_active, _state);
-			return;
-		}
-		if (!this.m.Active) return;
-		if (_code == this.CancelKey)
+		::UnseenBanner.TooltipNav.hide();
+		if (key == "inventory" && m.Active || key == "back" && m.Actions == null
+			|| key == "ground" && m.Active && m.Page == 2 && m.Actions == null)
 		{
 			this.close(true, _code);
 			return;
 		}
-		if (_active == null || _active.getID() != this.m.ActorID)
+		if (key == "ground" || key == "inventory" || key == "next" || key == "prev")
 		{
-			this.close(true, _code);
-			return;
+			m.Active = true;
+			m.ActorID = _active.getID();
+			m.Page = key == "ground" ? 2 : key == "inventory" ? 0
+				: (m.Page + (key == "next" ? 1 : 2)) % 3;
+			m.Index = 0;
+			this.refresh(_active);
 		}
-		if (_code in this.MoveKeys) this.move(_code, _active);
-		else if (_code == this.ActionKey) this.take(_active, _screen);
+		else if (key == "status") { ::UnseenBanner.Readout.status(_active); return; }
+		else if (key == "back") m.Actions = null;
+		else if (m.Rows.len() > 0 && (key == "enter" || key == "detail"))
+		{
+			local row = m.Rows[m.Index];
+			local live = this.rows(_active);
+			if (m.Index >= live.len() || live[m.Index].id != row.id)
+				this.refresh(_active);
+			else if (key == "detail" && row.obj != null)
+			{
+				::UnseenBanner.TooltipNav.show(::UnseenBanner.SheetNav.itemDetail(_active, row.obj,
+					m.Page == 2 ? "ground" : "entity"), 1, 1, "combat.ground.item");
+				return;
+			}
+			else if (m.Actions != null) { this.execute(_active, _screen, row); return; }
+			else
+			{
+				local choices = this.actions(_active, _screen, row.obj);
+				if (choices.len() == 0)
+				{
+					::UnseenBanner.sendMessage("interrupt", row.obj == null ? "" : row.obj.getName(),
+						row.obj == null ? "world.inventory.actions.none_empty" : "world.inventory.actions.none");
+					return;
+				}
+				m.Actions = choices;
+				m.Choice = 0;
+			}
+		}
+		else if (m.Rows.len() > 0)
+		{
+			local last = (m.Actions == null ? m.Rows : m.Actions).len() - 1;
+			local i = m.Actions == null ? m.Index : m.Choice;
+			i = key == "home" ? 0 : key == "end" ? last
+				: ::Math.max(0, ::Math.min(last, i + (key == "up" ? -1 : 1)));
+			if (m.Actions == null) m.Index = i;
+			else m.Choice = i;
+		}
+		this.announce();
 	}
 };
 
@@ -16222,10 +16288,15 @@
 		Items = null,
 		ItemIndex = 0,
 		CanLoot = false,
+		Pages = null,
+		Returned = null,
+		Confirm = false,
+		Leave = false,
 		DetailMode = false,
 		DetailIndex = 0
 	},
 	Keys = {
+		[46] = "prev", [47] = "next", [41] = "back",
 		[49] = "up",
 		[51] = "down",
 		[45] = "home",
@@ -16253,6 +16324,9 @@
 		this.m.Items = null;
 		this.m.ItemIndex = 0;
 		this.m.CanLoot = false;
+		this.m.Returned = {};
+		this.m.Confirm = false;
+		this.m.Leave = false;
 		this.m.DetailMode = false;
 		this.m.DetailIndex = 0;
 	},
@@ -16323,7 +16397,19 @@
 
 		local what = this.Keys[_code];
 		local isMove = what == "up" || what == "down" || what == "home" || what == "end";
-
+		if (this.m.Confirm)
+		{
+			if (what == "back" || what == "activate")
+			{
+				this.m.Confirm = false;
+				if (what == "activate" && this.m.Leave) screen.onLeaveButtonPressed();
+				else this.announceItem();
+				return;
+			}
+			if (isMove) this.m.Leave = what == "down" || what == "end";
+			this.announceLeave();
+			return;
+		}
 		// Inside a brother's tooltips, the arrows walk them, R re-reads the current
 		// one and V backs out to the row. Any other key backs out first and then
 		// acts on the row as usual.
@@ -16332,9 +16418,26 @@
 			if (isMove) { this.moveDetail(what); return; }
 			if (what == "repeat") { this.showDetail(); return; }
 			this.leaveDetails();
-			if (what == "inspect") { this.announceItem(); return; }
+			if (what == "inspect" || what == "back") { this.announceItem(); return; }
 		}
-
+		::UnseenBanner.TooltipNav.hide();
+		if (what == "back")
+		{
+			this.selectAction("continue");
+			if (this.remaining() > 0) this.requestLeave(screen);
+			else this.announceItem();
+			return;
+		}
+		if (what == "prev" || what == "next")
+		{
+			local pages = this.m.Pages;
+			local page = 0;
+			foreach (i, start in pages)
+				if (start <= this.m.ItemIndex) page = i;
+			this.m.ItemIndex = pages[(page + (what == "next" ? 1 : pages.len() - 1)) % pages.len()];
+			this.announceItem();
+			return;
+		}
 		if (isMove) this.move(what);
 		else if (what == "activate") this.activate(screen);
 		else if (what == "inspect") this.inspect();
@@ -16364,6 +16467,8 @@
 		// the panel shows for them, and skipped in the survivor rows below so no
 		// brother is read twice. One row per death keeps a long death toll
 		// interruptible.
+		this.m.Pages = [0];
+		if (result.len() > 0) this.m.Pages.push(result.len());
 		local casualties = ::Tactical.getCasualtyRoster().getAll();
 		local deadCount = 0;
 		if (casualties != null)
@@ -16420,6 +16525,7 @@
 
 		// Loot also becomes a heading plus one item per row. The action buttons are
 		// appended only after all information, as in every other accessible list.
+		if (result.len() > this.m.Pages.top()) this.m.Pages.push(result.len());
 		local items = ::Tactical.CombatResultLoot.getItems();
 		local lootCount = 0;
 		if (items != null)
@@ -16476,6 +16582,21 @@
 				? "combat.result.button.lootall.disabled"
 				: "combat.result.button.lootall";
 			result.push(this.item(lootButton, "", "", "", "lootall"));
+			this.m.Pages.push(result.len());
+			local owned = [];
+			foreach (obj in ::Stash.getItems())
+				if (obj != null && obj != -1) owned.push(obj);
+			result.push(this.item("combat.result.stash", "", "" + owned.len(),
+				"" + ::Stash.getNumberOfEmptySlots()));
+			foreach (i, obj in owned)
+			{
+				local detail = (i + 1) + "|" + owned.len()
+					+ "|" + (obj.getConditionMax() > 1 ? obj.getCondition() : "")
+					+ "|" + (obj.getConditionMax() > 1 ? obj.getConditionMax() : "")
+					+ "|" + obj.getValue() + "|" + (obj.isAmountShown() ? obj.getAmountString() : "");
+				result.push(this.item("combat.result.stash.item", obj.getName(), obj.getCategories(),
+					detail, "returnItem", { itemId = obj.getInstanceID() }));
+			}
 		}
 		// The screen labels this button "Leave" whenever pressing it exits: with
 		// the Loot tab disabled, and on the Loot tab itself. Our list already holds
@@ -16510,7 +16631,7 @@
 	{
 		if (this.m.Items == null || this.m.Items.len() == 0) return;
 		local it = this.m.Items[this.m.ItemIndex];
-		local detailCount = it.action == "loot" ? "1"
+		local detailCount = (it.action == "loot" || it.action == "returnItem") ? "1"
 			: (it.details.len() > 0 ? "" + it.details.len() : null);
 		::UnseenBanner.sendMessage("interrupt", it.texto, it.cat, it.valor, it.detalle,
 			null, detailCount);
@@ -16561,7 +16682,7 @@
 			this.enterDetails();
 			return;
 		}
-		if (it.action != "loot" || it.payload == null)
+		if ((it.action != "loot" && it.action != "returnItem") || it.payload == null)
 		{
 			::UnseenBanner.TooltipNav.onTooltipUnavailable();
 			return;
@@ -16572,7 +16693,8 @@
 			contentType = "ui-item",
 			entityId = null,
 			itemId = it.payload.itemId,
-			itemOwner = "tactical-combat-result-screen.found-loot"
+			itemOwner = it.action == "loot" ? "tactical-combat-result-screen.found-loot"
+				: "tactical-combat-result-screen.stash"
 		}, 1, 1, "combat.result.loot.item");
 	},
 	function activate(_screen)
@@ -16581,8 +16703,46 @@
 		local action = this.m.Items[this.m.ItemIndex].action;
 		if (action == "lootall") this.lootAll(_screen);
 		else if (action == "loot") this.lootItem(_screen);
-		else if (action == "continue") _screen.onLeaveButtonPressed();
+		else if (action == "continue") this.requestLeave(_screen);
+		else if (action == "returnItem") this.returnItem(_screen);
 		else this.announceItem();
+	},
+	function remaining()
+	{
+		local count = 0;
+		foreach (id, flag in this.m.Returned)
+			if (::Tactical.CombatResultLoot.getItemByInstanceID(id) != null) count += 1;
+		return count;
+	},
+	function announceLeave()
+	{
+		::UnseenBanner.sendMessage("interrupt", "", this.m.Leave
+			? "combat.result.confirm.leave" : "combat.result.confirm.cancel", "" + this.remaining());
+	},
+	function requestLeave(_screen)
+	{
+		if (this.remaining() == 0) { _screen.onLeaveButtonPressed(); return; }
+		this.m.Confirm = true;
+		this.m.Leave = false;
+		this.announceLeave();
+	},
+	function returnItem(_screen)
+	{
+		if (!this.m.CanLoot) return;
+		local id = this.m.Items[this.m.ItemIndex].payload.itemId;
+		local found = ::Stash.getItemByInstanceID(id);
+		if (found != null)
+			_screen.onSwapItem([found.index, "tactical-combat-result-screen.stash",
+				null, "tactical-combat-result-screen.found-loot"]);
+		this.rebuildKeepingPosition(_screen);
+		if (found == null || ::Tactical.CombatResultLoot.getItemByInstanceID(id) == null)
+		{
+			this.announceItem();
+			return;
+		}
+		this.m.Returned[id] <- true;
+		::UnseenBanner.sendMessage("interrupt", found.item.getName(), "combat.result.returned",
+			"" + ::Stash.getNumberOfEmptySlots());
 	},
 	// Take exactly the focused item, mirroring vanilla's right-click pickup path
 	// (onSwapItem found-loot -> stash): Stash.add already fires onAddedToStash.
@@ -16623,10 +16783,13 @@
 	},
 	function rebuildKeepingPosition(_screen)
 	{
-		local index = this.m.ItemIndex;
+		local inStash = this.m.Items[this.m.ItemIndex].action == "returnItem";
+		local index = this.m.ItemIndex - (inStash ? this.m.Pages.top() : 0);
 		_screen.loadItemLists();
 		this.buildItems(_screen);
-		this.m.ItemIndex = index >= this.m.Items.len() ? this.m.Items.len() - 1 : index;
+		if (inStash) index += this.m.Pages.top();
+		local last = inStash ? this.m.Items.len() - 2 : this.m.Pages.top() - 1;
+		this.m.ItemIndex = ::Math.min(index, last);
 	},
 	function selectAction(_action)
 	{
@@ -20152,15 +20315,18 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 	// from the same outer wrapper that owns Space — so the pause menu could open
 	// behind a window the player is still reading. It asks nothing about the input
 	// lock, so the refusal goes here, at the method MSU itself calls.
+	// The P/I inventory is modal the same way: see GroundPickup.locksInput.
 	q.toggleMenuScreen = @(__original) function()
 	{
 		if (::UnseenBanner.Options.isActive()) return false;
+		if (::UnseenBanner.GroundPickup.locksInput()) return false;
 		return __original();
 	}
 
 	q.isInputLocked = @(__original) function()
 	{
 		if (::UnseenBanner.Options.isActive()) return true;
+		if (::UnseenBanner.GroundPickup.locksInput()) return true;
 		return __original();
 	}
 
@@ -20189,7 +20355,11 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		// Before any dispatch, and whatever the key ends up doing: a release ends
 		// the physical press of V, so the auto-repeat latch is cleared here for
 		// every path through this hook, including the ones that return early.
-		if (_key.getState() == 0) ::UnseenBanner.TileCursor.clearInspectKeyHeld(code);
+		if (_key.getState() == 0)
+		{
+			::UnseenBanner.TileCursor.clearInspectKeyHeld(code);
+			::UnseenBanner.GroundPickup.releaseHeld(code);
+		}
 
 		// Mod options (Ctrl+F1). Ahead of everything, including the key help that
 		// shares this key without the modifier, so the window is reachable from any
@@ -20360,7 +20530,11 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 				local active = this.Tactical.TurnSequenceBar.getActiveEntity();
 				if (_key.getState() == 1)
 				{
-					if (::UnseenBanner.KeyGate.shouldFire(code, this.Time.getRealTimeF()))
+					// A held Enter must never confirm the action it just opened.
+					local now = this.Time.getRealTimeF();
+					if (::UnseenBanner.GroundPickup.isHeldRepeat(code, now))
+						return true;
+					if (::UnseenBanner.KeyGate.shouldFire(code, now))
 						::UnseenBanner.GroundPickup.onKey(code, active, this,
 							this.m.CharacterScreen);
 				}
@@ -20468,8 +20642,12 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 						else if (isActKey)
 							::UnseenBanner.Combat.onKey(code, active, this, ::UnseenBanner.TileCursor.getTile(active));
 						else if (isGroundKey)
-							::UnseenBanner.GroundPickup.onKey(code, active, this,
-								this.m.CharacterScreen);
+						{
+							if (!::UnseenBanner.GroundPickup.isHeldRepeat(code,
+								this.Time.getRealTimeF()))
+								::UnseenBanner.GroundPickup.onKey(code, active, this,
+									this.m.CharacterScreen);
+						}
 						else
 							::UnseenBanner.Readout.onKey(code, active,
 								this.Tactical.Entities, shift, ctrl);
