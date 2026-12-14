@@ -1104,11 +1104,11 @@ namespace TheUnseenBanner.Companion
             // cluster walks it, V opens its tile as a list, X anchors it back on the
             // company and Shift+X gives its bearing, G travels there. The mode cue carries
             // the controls, so the per-hex readout can stay as short as the tile allows.
-            ["world.cursor.on"] = "Map explorer on. Cursor on your company. Q, W, E, A, S and D move it over the map; V reads the tile under it; X brings it back to your company and Shift plus X gives its bearing; G travels there. Press M to give the letter keys back to your company.",
+            ["world.cursor.on"] = "Map explorer on. Cursor following your company. Q, W, E, A, S and D move it over the map and stop the following; V reads the tile under it; X brings it back to your company and follows it again, and Shift plus X gives its bearing; G travels there. Press M to give the letter keys back to your company.",
             ["world.cursor.off"] = "Map explorer off. Q, W, E, A, S and D move your company again.",
             ["world.cursor.unavailable"] = "The map explorer is not available right now.",
             ["world.cursor.edge"] = "Edge of the map.",
-            ["world.cursor.recentered"] = "Cursor on your company.",
+            ["world.cursor.recentered"] = "Cursor following your company.",
             ["world.cursor.bearing"] = "Cursor {0} from your company.",
             ["world.cursor.bearing.here"] = "The cursor is on your company's own tile.",
             // The journey (roadmap 3.1/3.2). Every travel order carries its measured
@@ -1838,7 +1838,7 @@ namespace TheUnseenBanner.Companion
             ["help.world.tracks"] = "Shift plus F names who has crossed the ground in sight, and from which directions.",
             ["help.world.roads"] = "Shift plus R counts the visible road segments in each direction.",
             ["help.world.terrain"] = "Ctrl plus G describes the terrain on screen around the company, in six directions.",
-            ["help.world.zoom"] = "Page Up and Page Down zoom the map in and out and say the zoom level, 1 being the normal view; X and Shift return to it.",
+            ["help.world.zoom"] = "Page Up and Page Down zoom the map in and out and say the zoom level, 1 being the normal view; X returns to it.",
             ["help.world.status"] = "F2 opens company status and wounded brothers, including repair and healing times.",
             ["help.world.explorer"] = "M turns the map explorer on and off.",
             ["help.world.camp"] = "T makes or breaks camp.",
@@ -1848,12 +1848,12 @@ namespace TheUnseenBanner.Companion
             ["help.world.relations"] = "R opens factions and relations.",
             ["help.world.retinue"] = "P opens the Retinue.",
             ["help.world.menu"] = "Escape opens the pause menu.",
-            ["help.world.explorer.move"] = "Q, W, E, A, S and D move the cursor over the map, one hex at a time.",
-            ["help.world.explorer.recenter"] = "X recentres the cursor on the company and reads its hex.",
+            ["help.world.explorer.move"] = "Q, W, E, A, S and D move the cursor over the map, one hex at a time, and stop it following the company.",
+            ["help.world.explorer.recenter"] = "X recentres the cursor on the company, reads its hex and keeps the cursor and the view on the company as it marches.",
             ["help.world.explorer.bearing"] = "Shift plus X reads the cursor's distance and direction from the company.",
             ["help.world.explorer.region"] = "Z reads the cursor's position within its named region.",
             ["help.world.explorer.terrain"] = "Ctrl plus G describes the terrain on screen around the cursor, in six directions.",
-            ["help.world.explorer.zoom"] = "Page Up and Page Down zoom the map in and out and say the zoom level, 1 being the normal view; X and Shift return to it.",
+            ["help.world.explorer.zoom"] = "Page Up and Page Down zoom the map in and out and say the zoom level, 1 being the normal view; X returns to it.",
             ["help.world.explorer.radar"] = "L names what the sonar is hearing from the cursor, nearest first; Shift plus L walks back. V reads the details of the one you are on, and Enter travels there.",
             ["help.world.explorer.sonar"] = "Ctrl plus S turns the map sonar on and off.",
             ["help.world.explorer.list"] = "V reads the cursor's hex as a list, one row at a time.",

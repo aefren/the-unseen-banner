@@ -5125,6 +5125,13 @@
 		// company every time the mode is switched on, so it always starts from a known
 		// reference instead of wherever it was left before a battle or a load.
 		Tile = null,
+		// True while the cursor rides the company (user request, dic 2026): X switches it
+		// on, any step of the cursor switches it off. While it is on the explorer behaves
+		// like the plain map — the cursor, and every readout measured from it, stays on the
+		// company as it marches, and the camera with it — except that Q/W/E/A/S/D still
+		// belong to the cursor. The mode also starts with it on: the cursor starts on the
+		// company and has not been moved yet.
+		Follow = false,
 		Items = null,
 		ItemIndex = 0,
 		ListActive = false,
@@ -5218,7 +5225,24 @@
 			this.toggleVanillaLock(_state);
 		}
 
-		::World.getCamera().setPos(this.m.Tile.Pos);
+		// Following, the camera rides the company itself rather than its hex's centre, so
+		// the view glides with the march instead of jumping a hex at a time.
+		local player = this.m.Follow ? ::World.State.getPlayer() : null;
+		::World.getCamera().setPos(player != null ? player.getPos() : this.m.Tile.Pos);
+	},
+	// Every frame from world_state.onUpdate, ahead of pinCamera and independent of
+	// CameraFollow: the cursor tile is what the readouts measure from, camera or not.
+	// Silent by design — the company's own steps are already narrated by WorldMove.
+	function followCompany()
+	{
+		if (!this.m.Active || !this.m.Follow) return;
+		local player = ::World.State.getPlayer();
+		local tile = player != null ? player.getTile() : null;
+		if (tile == null) return;
+		if (this.m.Tile != null && this.m.Tile.isSameTileAs(tile)) return;
+		// The V list described the hex the company has just left.
+		this.closeList(false);
+		this.m.Tile = tile;
 	},
 	// Put vanilla's lock back exactly as it was found. Driven from the same frame hook
 	// rather than from toggle(), so every way the mode can end — M again, a load, the
@@ -5320,6 +5344,7 @@
 	{
 		this.m.Active = false;
 		this.m.Tile = null;
+		this.m.Follow = false;
 		this.m.Items = null;
 		this.m.ItemIndex = 0;
 		this.m.ListActive = false;
@@ -5413,6 +5438,7 @@
 			this.closeList(false);
 			this.m.Active = false;
 			this.m.Tile = null;
+			this.m.Follow = false;
 			// After m.Active is cleared, so the pin is already standing down.
 			this.releaseCamera();
 			::UnseenBanner.sendMessage("interrupt", "", "world.cursor.off");
@@ -5428,6 +5454,7 @@
 		}
 
 		this.m.Active = true;
+		this.m.Follow = true;
 		// The mode cue names where the cursor starts rather than reading the tile out: a
 		// second interrupt in the same frame would cut this one off mid-sentence.
 		::UnseenBanner.sendMessage("interrupt", "", "world.cursor.on");
@@ -5441,8 +5468,10 @@
 			return;
 		}
 
-		// The list described the tile we are leaving, so it goes with it.
+		// The list described the tile we are leaving, so it goes with it. Moving the
+		// cursor is leaving the company behind: only X takes it back on.
 		this.closeList(false);
+		this.m.Follow = false;
 		this.m.Tile = this.m.Tile.getNextTile(_dir);
 		this.announceTile("world.cursor.tile");
 	},
@@ -5452,6 +5481,8 @@
 		if (player == null || player.getTile() == null) return;
 		this.closeList(false);
 		this.m.Tile = player.getTile();
+		// And it stays with the company from here on, until the cursor is moved again.
+		this.m.Follow = true;
 		// The camera rides the cursor, so it is already coming home with it; the zoom goes
 		// back to normal as well, which is what Shift does in vanilla (user request).
 		::UnseenBanner.WorldZoom.resetView();
@@ -6348,12 +6379,13 @@
 // Page Up and Page Down, and + and - on the numpad: the map's zoom. Vanilla moves the
 // camera on the press (world_state.helper_handleContextualKeyInput) and says nothing; a
 // sighted player watches the map shrink or grow. The readout says the camera's own Zoom
-// parameter, the one number the game keeps for it: 1 is the normal view that Shift and Enter
+// parameter, the one number the game keeps for it: 1 is the normal view that X and Enter
 // return to, and it grows as the camera pulls back (user request, dic 2026: the level, not
 // a count of hexes on screen).
 //
-// Vanilla's reset to 1 on every press of Shift or Enter stays silent on purpose: Shift is
-// half of most of the mod's own combinations, and a readout there would cut into theirs.
+// Vanilla also resets it on a bare Shift; the world key hook keeps Shift from reaching the
+// game at all, since Shift is half of most of the mod's own combinations. Enter's reset
+// stays, and stays silent: it falls through only when there is nothing there to enter.
 ::UnseenBanner.WorldZoom <- {
 	// What vanilla does with each code on the press: 46 and numpad + bring the camera
 	// closer, 47 and numpad - pull it back. Keyed on the effect and not on the label,
@@ -6364,7 +6396,8 @@
 	// level is spoken once, on the release. This is the fallback for a release that never
 	// arrives: quiet time after the last press before speaking anyway. Config (6.5).
 	SettleSeconds = 0.6,
-	// The zoom Shift and Enter return to in vanilla, and X with it here.
+	// The zoom Enter returns to in vanilla (and Shift, which no longer reaches the game),
+	// and X with it here.
 	NormalZoom = 1.0,
 	m = {
 		Pending = false,
@@ -6402,7 +6435,7 @@
 		this.m.Pending = false;
 		this.announce();
 	},
-	// X: what vanilla's Shift does - the normal zoom, and the camera on the company. With
+	// X: what vanilla's Shift did - the normal zoom, and the camera on the company. With
 	// the explorer on, its per-frame pin then follows the cursor X has just brought home.
 	function resetView()
 	{
@@ -18781,6 +18814,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		// after the original on purpose - world_state.onUpdate is where the vanilla
 		// camera lock does its own per-frame setPos, and of the two writes the one
 		// that lands last is the one the frame renders.
+		::UnseenBanner.WorldCursor.followCompany();
 		::UnseenBanner.WorldCursor.pinCamera(this,
 			this.Settings.getTempGameplaySettings());
 	}
@@ -19865,6 +19899,14 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 			if (::UnseenBanner.WorldSurvey.isActive()) ::UnseenBanner.WorldSurvey.reset();
 			if (::UnseenBanner.WorldRegions.isActive()) ::UnseenBanner.WorldRegions.reset();
 		}
+
+		// Shift on its own is vanilla's "normal zoom, camera on the company", fired on its
+		// press (world_state, case 96 beside Enter's 39). Shift is half of most of the mod's
+		// combinations, so every Shift+B, Shift+F or Shift+X threw away the zoom the player
+		// had just chosen with Page Up and Page Down (user request, dic 2026). X does that
+		// reset on purpose. Both states consumed: vanilla binds nothing else to a bare Shift
+		// here, and MSU's world keybinds bind none at all.
+		if (code == 96) return true;
 
 		// Page Up and Page Down zoom inside vanilla's handler, on the press. The camera is
 		// read on both sides of it, so the readout knows whether the key moved it; and only

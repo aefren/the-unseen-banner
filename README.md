@@ -354,7 +354,7 @@ so you can survey what is around before committing to a march:
 | Key | Action |
 |---|---|
 | Q W E / A S D | Move the cursor one hex (same directions as the company and the battlefield cursor) and read it: terrain, any road or river with the way it runs, place, parties, and each trail of footprints with the directions it runs |
-| X | Bring the cursor back to the company and read that hex the same way; **Shift+X** reports the company's bearing and distance from it |
+| X | Bring the cursor back to the company, read that hex the same way and keep the cursor and the view on the company as it marches, until you move the cursor again (the explorer starts this way); **Shift+X** reports the company's bearing and distance from it |
 | Z | Read the named region under the cursor and the cursor's position within it; a hex the company has never explored answers that instead |
 | Ctrl+G | The terrain around the cursor, the same way as around the company |
 | V | Read the cursor's tile as a list instead, one row at a time. Enter acts on the focused place or party |

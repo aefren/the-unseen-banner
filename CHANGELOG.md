@@ -10,6 +10,18 @@ word. If the next brother had that same skill, `G` could even use it on the
 cursor tile. Now `G` walks unless the brother whose turn it is has a skill
 selected, and it says so when the selected skill can't be used right now.
 
+### On the map: X follows the company, and Shift keeps your zoom
+
+With the map explorer on, `X` now does more than bring the cursor back to the
+company: the cursor and the view stay with the company as it marches, the way
+they do with the explorer off. Moving the cursor with `Q`, `W`, `E`, `A`, `S`
+or `D` stops the following, and `X` starts it again. The explorer starts out
+following the company.
+
+Pressing `Shift` on the map no longer resets the zoom. Every combination with
+`Shift`, such as `Shift+B` or `Shift+F`, used to undo the zoom you had chosen
+with `Page Up` and `Page Down`. `X` still brings the normal zoom back.
+
 ## 1.6
 
 Version 1.6 is mostly about the world map. You now hear how many men a party
