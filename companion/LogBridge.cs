@@ -174,7 +174,7 @@ namespace TheUnseenBanner.Companion
                     "combat.inspect.effects" => ComposeSheetList(
                         "combat.inspect.effects", texto, valor),
                     "combat.inspect.stats" => ComposeInspectStats(texto, valor, detalle),
-                    "combat.inspect.bags" => ComposeInspectBags(texto, valor),
+                    "combat.inspect.bags" => ComposeInspectBags(texto, valor, detalle),
                     "combat.inspect.armor" => ComposeInspectArmor(texto, valor, detalle),
                     "combat.inspect.turn" => ComposeInspectTurn(
                         texto, valor, detalle, arma),
@@ -204,7 +204,7 @@ namespace TheUnseenBanner.Companion
                         texto, valor, detalle, hermano, comparacion, isBuying: false),
                     "world.market.comparison.switch" => ComposeMarketComparisonSwitch(
                         hermano, comparacion, valor),
-                    "world.market.commands" => ComposeMarketCommands(valor, detalle),
+                    "world.market.commands" => ComposeMarketCommands(valor),
                     "world.market.empty" => ComposeMarketEmpty(texto, detalle),
                     "world.market.action" => ComposeMarketAction(texto, valor, detalle),
                     "world.market.actions.none" => texto.Length > 0
@@ -535,7 +535,8 @@ namespace TheUnseenBanner.Companion
             string result = spoken;
             if (parts[1].Length > 0 && parts[2].Length > 0)
             {
-                string position = L10n.F("world.character.position", parts[1], parts[2]);
+                string position = L10n.F(parts[0] == "stash" ? "world.market.position"
+                    : "world.character.position", parts[1], parts[2]);
                 result = spoken.Length > 0 ? spoken + " " + position : position;
             }
             bool includeSection = parts.Length > 3 && parts[3] == "1";
@@ -553,22 +554,51 @@ namespace TheUnseenBanner.Companion
                 : item;
         }
 
+        // itemSummary keeps the native quantity first, so older single-field
+        // messages and inventory rows with no item still work.
+        private static string InventoryItem(string name, string summary, string? offer = null)
+        {
+            string[] fields = summary.Split('\t');
+            string[] ammo = fields[0].Split('/');
+            string item = ammo.Length == 2
+                ? L10n.F("inventory.ammo", name, ammo[0], ammo[1])
+                : WithItemAmount(name, fields[0]);
+            if (fields.Length < 7) return item;
+            string[] condition = fields[1].Split('/');
+            if (condition.Length == 2)
+                item += ". " + L10n.F("inventory.condition", condition[0], condition[1]);
+            if (fields[2].Length > 0)
+                item += ". " + L10n.F(fields[2] == "1" ? "inventory.spoils.one" : "inventory.spoils", fields[2]);
+            if (fields[3] == "1") item += ". " + L10n.T("inventory.repair");
+            if (fields[4] == "1") item += ". " + L10n.T("inventory.unsellable");
+            if (fields[5].Length > 0)
+                item += ". " + L10n.F("inventory.paid", fields[5]);
+            if (fields[6] == "1" && fields[4] != "1" && int.TryParse(offer, out int sale)
+                && int.TryParse(fields[5], out int paid))
+            {
+                int difference = sale - paid;
+                item += ". " + (difference == 0 ? L10n.T("inventory.even")
+                    : L10n.F(difference > 0 ? "inventory.profit" : "inventory.loss", Math.Abs(difference)));
+            }
+            return item;
+        }
+
         private static string ComposeEquipmentSlot(string name, string slot, string amount)
         {
             string slotName = L10n.T("world.character.equipment.slot." + slot);
             return L10n.F("world.character.equipment.slot", slotName,
-                WithItemAmount(name, amount));
+                InventoryItem(name, amount));
         }
 
         private static string ComposeBagSlot(string name, string slot, string amount)
         {
             return L10n.F("world.character.bag.slot", slot,
-                WithItemAmount(name, amount));
+                InventoryItem(name, amount));
         }
 
         private static string ComposeStashItem(string name, string amount)
         {
-            return L10n.F("world.character.stash.item", WithItemAmount(name, amount));
+            return L10n.F("world.character.stash.item", InventoryItem(name, amount));
         }
 
         private static string ComposeStashCommands(string filter)
@@ -894,19 +924,16 @@ namespace TheUnseenBanner.Companion
             bool comparisonApplies = parts.Length > 4 && parts[4] == "1";
             string section = isBuying ? "buy" : "sell";
 
-            // price packs "asked|worth|paid": what this town wants or offers, what the item
-            // is worth anywhere, and — for provisions and trading goods in your own stash —
-            // what you paid for it. The last two are what decided the deal in the tooltip,
-            // and needing V on every row to reach them made haggling by ear too slow.
+            // Older zips packed the purchase price into the third price field.
+            // New ones share it with the character sheet in the item summary.
             string[] money = price.Split('|');
             string asked = money.Length > 0 ? money[0] : price;
             string worth = money.Length > 1 ? money[1] : "";
             string paid = money.Length > 2 ? money[2] : "";
 
-            string result = L10n.F(
-                isBuying ? "world.market.buy.item" : "world.market.sell.item",
-                WithItemAmount(name, amount),
-                asked);
+            string item = InventoryItem(name, amount, isBuying ? null : asked);
+            string result = asked.Length == 0 ? L10n.F("world.character.stash.item", item)
+                : L10n.F(isBuying ? "world.market.buy.item" : "world.market.sell.item", item, asked);
 
             // "Worth nothing" adds nothing the price did not already say.
             if (worth.Length > 0 && worth != "0")
@@ -941,12 +968,11 @@ namespace TheUnseenBanner.Companion
                 : L10n.F("world.market.comparison.switch.empty", brother);
         }
 
-        private static string ComposeMarketCommands(string filter, string detail)
+        private static string ComposeMarketCommands(string filter)
         {
-            string result = L10n.F(
+            return L10n.F(
                 "world.market.commands",
                 L10n.T("world.inventory.filter." + filter));
-            return AppendMarketPosition(result, "sell", detail);
         }
 
         private static string ComposeMarketEmpty(string section, string detail)
@@ -3736,14 +3762,15 @@ namespace TheUnseenBanner.Companion
                 + L10n.F("combat.sheet.vision", "", vision);
         }
 
-        /// <summary>Shift+A always names the first two physical bag slots, including
-        /// empty ones, so the listener can distinguish which position holds an item.</summary>
-        private static string ComposeInspectBags(string bag1, string bag2)
+        // Preserve empty slots, even when the first and last slots are empty.
+        private static string ComposeInspectBags(string names, string second, string count)
         {
+            if (count == "0") return L10n.T("combat.inspect.bags.none");
+            string[] slots = count.Length == 0 ? new[] { names, second } : names.Split('\n');
             string empty = L10n.T("world.character.item.empty");
-            return L10n.F("combat.inspect.bags",
-                bag1.Length > 0 ? bag1 : empty,
-                bag2.Length > 0 ? bag2 : empty);
+            for (int i = 0; i < slots.Length; i++)
+                slots[i] = L10n.F("combat.inspect.bag", i + 1, slots[i].Length > 0 ? slots[i] : empty);
+            return string.Join(" ", slots);
         }
 
         /// <summary>Shift+W reads body then head armor. Item names come from the

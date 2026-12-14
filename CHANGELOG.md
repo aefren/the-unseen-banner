@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Inventory and backpack
+
+- In C/I and shops, stash numbering counts only the filtered items. The
+  commands row stays at the top and has no item number.
+- Inventory and market rows give exact condition, ammunition and food shelf
+  life. Stash rows flag pending repairs and sale restrictions. Trade goods
+  with a recorded purchase price include the potential profit or loss in town.
+- Shift+A reads all unlocked bag slots in combat, including empty ones.
+
 ### On the map: the sonar hears what is on screen
 
 The map sonar now pings only what a sighted player would see on screen. Walk

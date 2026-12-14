@@ -564,6 +564,15 @@ survey honours that gate, exactly as the game does.
 | **Arena** | Opens as it does for a mouse; when it refuses (night, cooldown, another contract, no stash room) the reason is spoken instead of nothing happening |
 | **Barber** | Not described. It only changes a man's sprite — no cost, no effect in play — so there is nothing to read out; the mod says so instead of staying silent |
 
+In both the market and C/I, only items matching the current filter count
+toward the spoken item number.
+
+Rows report condition, remaining ammunition and food quantity and shelf life
+where applicable. The company stash also flags items marked for repair and
+items that cannot be sold. When the game recorded a purchase price, you hear
+it in the stash. For trade goods the market also gives the profit or loss
+you would make by selling here.
+
 ### Character screen (C / I)
 
 The same screen in battle and on the world map, as a navigable list — but with
@@ -617,7 +626,7 @@ the button.
 | Shift+F | Read all effects on the unit under the cursor |
 | Shift+S | Active brother's usable skills — the numbered bar read aloud, with costs and whether each can be used right now |
 | Shift+D | Read that unit's damage range, armour damage, head-hit chance and vision |
-| Shift+A | Read bag slots 1 and 2 of that unit, including empty slots |
+| Shift+A | Read every unlocked bag slot of that unit, including empty slots and the extra slots from Bags and Belts |
 | Shift+W | Read that unit's body and head armour, including item names and current/maximum durability |
 | G | Confirm on the cursor tile: move there, or use the armed skill |
 | P | Open the pickable items under the active brother; Up/Down chooses one, Enter moves it to the backpack, P or Escape closes |

@@ -884,6 +884,30 @@
 	}
 };
 
+// Shared by the character sheet and both market lists. Tabs keep the item
+// independent of the surrounding pipe-delimited market row. Preserve quantities
+// (including ammo), replacing the native wear percentage with exact condition.
+::UnseenBanner.itemSummary <- function(_item, _stash = false)
+{
+	local amount = _item.isAmountShown() ? "" + _item.getAmountString() : "";
+	local maximum = _item.getConditionMax();
+	local condition = "";
+	if (maximum > 1)
+	{
+		condition = _item.getCondition() + "/" + maximum;
+		if (amount.find("%") != null) amount = "";
+	}
+	local food = ::isKindOf(_item, "food_item");
+	local goods = _stash && ::isKindOf(_item, "trading_good_item");
+	// Only player-owned food and trade goods have a recorded acquisition price.
+	local paid = _stash && (food || goods) && _item.m.BoughtAtPrice > 0
+		? "" + _item.m.BoughtAtPrice : "";
+	local repair = _stash && maximum > 1 && _item.getCondition() < maximum && _item.isToBeRepaired();
+	return amount + "\t" + condition + "\t" + (food ? "" + _item.getSpoilInDays() : "")
+		+ "\t" + (repair ? "1" : "0") + "\t" + (_stash && !_item.isSellable() ? "1" : "0")
+		+ "\t" + paid + "\t" + (goods ? "1" : "0");
+};
+
 // World-map company/campaign readout (phase 4.4). The map's topbar status is a
 // short semantic list: day and time of day, brother count, crowns, daily wages,
 // food, days of food, and the active contract with its current objectives. Pull,
@@ -8298,10 +8322,6 @@
 		}
 		return saved;
 	},
-	function itemAmount(_item)
-	{
-		return _item != null && _item.isAmountShown() ? "" + _item.getAmountString() : "";
-	},
 	function filterName(_filter)
 	{
 		if (_filter == ::Const.Items.ItemFilter.Weapons) return "weapons";
@@ -8342,21 +8362,6 @@
 	// price this town is asking or offering, and the item's own worth to measure it
 	// against. Both are the numbers vanilla itself prints — getValue() is what the tooltip
 	// words as "Worth" — so this is reading the same sheet faster, not a valuation of ours.
-	//
-	// The price actually paid exists for exactly two families, and only in the player's own
-	// stash: provisions and trading goods record it on the way in (m.BoughtAtPrice, set in
-	// onAddedToStash for stashID "player"). Those are the two the game means you to trade
-	// on, and for them the profit is otherwise unknowable. Weapons and armour keep no such
-	// record anywhere, so nothing is invented for them. isKindOf gates the field access:
-	// reading .m.BoughtAtPrice off an item that has no such member would throw and take the
-	// whole row with it.
-	function boughtPrice(_source, _item)
-	{
-		if (_source != "sell") return "";
-		if (!::isKindOf(_item, "food_item") && !::isKindOf(_item, "trading_good_item"))
-			return "";
-		return _item.m.BoughtAtPrice > 0 ? "" + _item.m.BoughtAtPrice : "";
-	},
 	function marketItemRow(_source, _index, _item)
 	{
 		local owner = _source == "buy" ? this.ShopOwner : this.StashOwner;
@@ -8368,10 +8373,9 @@
 		return this.row(_source + ":" + _item.getInstanceID(),
 			_source == "buy" ? "world.market.buy.item" : "world.market.sell.item",
 			_item.getName(),
-			"" + (_source == "buy" ? _item.getBuyPrice() : _item.getSellPrice())
-				+ "|" + _item.getValue()
-				+ "|" + this.boughtPrice(_source, _item),
-			this.itemAmount(_item),
+			"" + (_source == "buy" ? _item.getBuyPrice() : (_item.isSellable() ? _item.getSellPrice() : ""))
+				+ "|" + _item.getValue(),
+			::UnseenBanner.itemSummary(_item, _source == "sell"),
 			details, {
 				source = _source,
 				index = _index,
@@ -8841,12 +8845,18 @@
 		}
 
 		local section = this.currentSection();
-		local detail = row.cantidad + "|" + (this.m.ItemIndex + 1)
-			+ "|" + this.m.Items.len() + "|" + (_includeSection ? "1" : "0");
+		// The market already speaks its own position. Share the stash heading
+		// with C/I, including when Page Up/Down restores a previously focused item.
+		local heading = section.id == "sell" && _includeSection ? "stash|||1" : null;
+		// Only the sell list starts with a commands row. Keep native source
+		// indices intact and count just the filtered merchandise for speech.
+		local skip = section.id == "sell" ? 1 : 0;
+		local detail = row.cantidad + "|" + (this.m.ItemIndex + 1 - skip)
+			+ "|" + (this.m.Items.len() - skip) + "|" + (_includeSection && heading == null ? "1" : "0");
 		if (row.cat == "world.market.commands" || row.cat == "world.market.empty")
 		{
 			::UnseenBanner.sendMessage("interrupt", row.texto, row.cat,
-				row.precio, detail, null, "" + row.details.len(), null,
+				row.precio, detail, null, "" + row.details.len(), heading,
 				"" + this.buildActions(row).len());
 			return;
 		}
@@ -8858,7 +8868,7 @@
 			? comparison.item.getName() : null;
 		detail += "|" + (comparison != null && comparison.applicable ? "1" : "0");
 		::UnseenBanner.sendMessage("interrupt", row.texto, row.cat,
-			row.precio, detail, broName, "" + row.details.len(), null,
+			row.precio, detail, broName, "" + row.details.len(), heading,
 			"" + this.buildActions(row).len(), comparedName);
 	},
 	function onKey(_code)
@@ -12518,17 +12528,16 @@
 			return;
 		}
 
-		local bag1 = "";
-		local bag2 = "";
 		local inv = actor.getItems();
-		if (inv != null)
+		local slots = inv != null ? inv.getUnlockedBagSlots() : 0;
+		local names = "";
+		for (local i = 0; i < slots; i += 1)
 		{
-			local item1 = inv.getItemAtBagSlot(0);
-			local item2 = inv.getItemAtBagSlot(1);
-			if (item1 != null && item1 != -1) bag1 = item1.getName();
-			if (item2 != null && item2 != -1) bag2 = item2.getName();
+			if (i > 0) names += "\n";
+			local item = inv.getItemAtBagSlot(i);
+			if (item != null && item != -1) names += item.getName();
 		}
-		::UnseenBanner.sendMessage("interrupt", bag1, "combat.inspect.bags", bag2);
+		::UnseenBanner.sendMessage("interrupt", names, "combat.inspect.bags", "", "" + slots);
 	},
 	function timing(_actor)
 	{
@@ -15583,10 +15592,11 @@
 			// 12 of 28" counts a summary row and two lines the cursor is not on, and
 			// the slot has just said its line and its position. The section name still
 			// travels here, for the Page Up/Down that arrives on it.
-			local counted = section.id != "formation";
+			local skip = section.id == "stash" ? 1 : 0;
+			local counted = section.id != "formation" && this.m.ItemIndex >= skip;
 			context = section.id
-				+ "|" + (counted ? "" + (this.m.ItemIndex + 1) : "")
-				+ "|" + (counted ? "" + this.m.Items.len() : "")
+				+ "|" + (counted ? "" + (this.m.ItemIndex + 1 - skip) : "")
+				+ "|" + (counted ? "" + (this.m.Items.len() - skip) : "")
 				+ "|" + (_includeSection ? "1" : "0");
 		}
 		// The talent star rides along only on the eight attribute rows; a formation
@@ -15766,10 +15776,6 @@
 		if (this.m.SectionIndex < 0) this.m.SectionIndex = 0;
 		if (this.m.SectionIndex >= this.m.Sections.len()) this.m.SectionIndex = this.m.Sections.len() - 1;
 	},
-	function itemAmount(_item)
-	{
-		return _item != null && _item.isAmountShown() ? "" + _item.getAmountString() : "";
-	},
 	function buildEquipmentRows()
 	{
 		local bro = this.current();
@@ -15789,7 +15795,7 @@
 			local item = inv.getItemAtSlot(slot.value);
 			rows.push(this.row("equipment:" + slot.id, "world.character.equipment.slot",
 				item != null ? item.getName() : "", slot.id,
-				item != null ? this.itemAmount(item) : "",
+				item != null ? ::UnseenBanner.itemSummary(item) : "",
 				item != null ? [this.itemDetail(bro, item)] : [],
 				item != null ? {
 					source = "equipment",
@@ -15813,7 +15819,7 @@
 			local occupied = item != null && item != -1;
 			rows.push(this.row("bag:" + i, "world.character.bag.slot",
 				occupied ? item.getName() : "", "" + (i + 1),
-				occupied ? this.itemAmount(item) : "",
+				occupied ? ::UnseenBanner.itemSummary(item) : "",
 				occupied ? [this.itemDetail(bro, item)] : [],
 				occupied ? {
 					source = "bag",
@@ -15855,7 +15861,7 @@
 			if (filter != ::Const.Items.ItemFilter.All
 				&& (item.getItemType() & filter) == 0) continue;
 			rows.push(this.row("stash:" + item.getInstanceID(), "world.character.stash.item",
-				item.getName(), this.itemAmount(item), "",
+				item.getName(), ::UnseenBanner.itemSummary(item, true), "",
 				[this.itemDetail(bro, item, "stash")], {
 					source = "stash",
 					item = item,
