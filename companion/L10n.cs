@@ -216,6 +216,11 @@ namespace TheUnseenBanner.Companion
             ["event.body.skulls"] = "{1}. {0}",
             // Tactical tile readout (phase 3.2). Terrain names keyed by the
             // engine's TerrainType enum (see config/tactical.nut).
+            ["tile.unexplored"] = "Unexplored tile.",
+            ["tile.level"] = "Height level {0}.",
+            ["tile.concealment"] = "Hides anyone inside from sight at a distance.",
+            ["tile.retreat"] = "Retreat edge. A character here can leave the battle immediately.",
+            ["tile.crossing"] = "Terrain cost: {0} action points and {1} fatigue.",
             ["tile.terrain.0"] = "Impassable",
             ["tile.terrain.1"] = "Paved ground",
             ["tile.terrain.2"] = "Flat ground",
@@ -607,6 +612,8 @@ namespace TheUnseenBanner.Companion
             ["world.market.confirm.choice.position"] = "Choice {0} of {1}.",
             ["world.market.confirm.opened"] = "{0} Use Up and Down to choose; Enter confirms; V or Escape cancels.",
             ["world.market.confirm.cancelled"] = "Sale of {0} cancelled.",
+            ["stash.space"] = "Stash: {0} of {1} slots free.",
+            ["stash.full"] = "Stash full. All {1} slots occupied.",
             ["world.market.result.buy"] = "{0} bought for {1} crowns. {2} crowns remaining.",
             ["world.market.result.sell"] = "{0} sold for {1} crowns. {2} crowns remaining.",
             ["world.market.result.repair"] = "{0} repaired for {1} crowns. {2} crowns remaining.",
@@ -851,13 +858,9 @@ namespace TheUnseenBanner.Companion
             ["world.status.money.day.one"] = "Enough for 1 day.",
             ["world.status.money.no_wages"] = "No wage expenses.",
             ["world.status.money.insufficient"] = "Not enough for 1 day of wages.",
-            ["world.status.food"] = "Food: {1}.",
-            ["world.status.food.days"] = "{1} days of food left.",
-            ["world.status.food.day"] = "1 day of food left.",
-            // What the ground costs in rations. The days above are vanilla own plain
-            // division, which ignores Const.World.TerrainFoodConsumption of the tile the
-            // company stands on when the day turns; the row is added instead of
-            // correcting them, because that figure is the one the game itself shows.
+            ["world.status.food"] = "Food: {1}. Daily use here: {2}.",
+            ["world.status.food.days"] = "{1} days of food left on this terrain.",
+            ["world.status.food.day"] = "1 day of food left on this terrain.",
             ["world.status.food.terrain.slight"] = "{0}: on this ground the company eats a tenth more.",
             ["world.status.food.terrain.quarter"] = "{0}: on this ground the company eats a quarter more.",
             ["world.status.food.terrain.half"] = "{0}: on this ground the company eats half as much again.",
@@ -1796,6 +1799,7 @@ namespace TheUnseenBanner.Companion
             ["help.context.world.status"] = "Company status",
             ["help.context.world.sheet"] = "Character screen",
             ["help.context.world.town"] = "Settlement",
+            ["help.context.world.marketstatus"] = "Company status in the market",
             ["help.context.world.market"] = "Market",
             ["help.context.world.recruit"] = "Recruitment",
             ["help.context.world.tavern"] = "Tavern",
@@ -1815,6 +1819,7 @@ namespace TheUnseenBanner.Companion
             ["help.combat.enemies"] = "Z cycles the visible enemies by distance, Shift plus Z the other way; armed enemies include their weapon.",
             ["help.combat.allies"] = "H cycles your other men by distance, Shift plus H the other way.",
             ["help.combat.inspect"] = "V inspects the unit under the cursor; an armed enemy's name includes its weapon.",
+            ["help.combat.terrain"] = "Alt plus V describes the cursor tile, terrain effects, concealment, retreat and movement costs.",
             ["help.combat.inspectlist"] = "Shift plus V opens that inspection as a list, one fact per row.",
             ["help.combat.quickequipment"] = "Shift plus E reads the equipment of the unit under the cursor.",
             ["help.combat.quickeffects"] = "Shift plus F reads all effects on the unit under the cursor.",
@@ -1924,6 +1929,9 @@ namespace TheUnseenBanner.Companion
             ["help.world.town.activate"] = "Enter opens the focused building or contract.",
             ["help.world.town.situations"] = "V reads what a situation of the town means.",
             ["help.world.town.leave"] = "Escape leaves the settlement.",
+            ["help.world.market.status"] = "F2 reviews company status and wounded brothers without leaving the market. Home in the stash repeats the free space.",
+            ["help.world.marketstatus.move"] = "Up, Down, Home and End review the facts. Page Up and Page Down switch categories. Enter repeats the current row.",
+            ["help.world.marketstatus.close"] = "F2 or Escape returns to the market.",
             ["help.world.market.pages"] = "Page Down and Page Up switch between overview, stock and company stash.",
             ["help.world.market.move"] = "Up, Down, Home and End walk the items.",
             ["help.world.market.actions"] = "Enter opens the actions for the focused item: buy, sell, repair, sort, filter.",

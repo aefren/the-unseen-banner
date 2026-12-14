@@ -418,9 +418,9 @@ around a lake makes the two differ by a third. The time is spoken as an estimate
 the sun sets on a long march, and following the clock through it would mean
 simulating it. The named areas are given only when the route leaves the one the
 company already stands in, the towns are the ones the road actually goes by
-rather than everything near it, and the food line is silent unless the larder
-gives out first — it divides exactly as `F2` and the daily upkeep warning do, so
-no two of them can disagree. Only the nearest hostile is named and the rest are
+and the food warning estimates consumption from the time spent on each known
+terrain along the route. `F2` and the daily warning use the current ground's
+daily rate, rounded up as in the game's provisions tooltip. Only the nearest hostile is named and the rest are
 counted: walking past three warbands is not the news that walking past one is.
 
 `G` asks the same question at any point of a march — where the company is going,
@@ -564,8 +564,14 @@ survey honours that gate, exactly as the game does.
 | **Arena** | Opens as it does for a mouse; when it refuses (night, cooldown, another contract, no stash room) the reason is spoken instead of nothing happening |
 | **Barber** | Not described. It only changes a man's sprite — no cost, no effect in play — so there is nothing to read out; the mod says so instead of staying silent |
 
-In both the market and C/I, only items matching the current filter count
-toward the spoken item number.
+In the market, each purchase or sale reports the new balance and free stash
+slots out of total capacity. **F2** opens company status and wounded brothers
+for review. Enter repeats a row.
+F2 or Escape returns to the same item, comparison, action or sale confirmation.
+
+In both the market and C/I, entering **Stash** with Page Up or Page Down
+announces free space first. Home repeats it on the commands row. Only items
+matching the current filter count toward the spoken item number.
 
 Rows report condition, remaining ammunition and food quantity and shelf life
 where applicable. The company stash also flags items marked for repair and
@@ -616,6 +622,7 @@ the button.
 |---|---|
 | Q W E / A S D | Move the tile cursor to the 6 neighbours (Q=NW, W=N, E=NE, A=SW, S=S, D=SE); visible units are announced with health and morale |
 | X | Recenter the cursor on the active brother |
+| Alt+V | Read the selected tile in full, including terrain description, height, movement costs, modifiers, concealment and retreat edges. Visible effects such as fire, miasma and smoke also lead the regular cursor announcement |
 | Ctrl+X | With a skill armed: the hit chance on the cursor tile and why — every factor the mouse tooltip lists for and against it (height, surrounded, shield, distance, line of fire…) |
 | Shift+X | With a skill armed: the allies the attack on the cursor tile could hit — inside an area attack, or in the way of a ranged shot — each with current/maximum health |
 | Z / Shift+Z | Cycle living, visible enemies by distance (Z farther, Shift+Z nearer); an armed enemy is named with its weapon |

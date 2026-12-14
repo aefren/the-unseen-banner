@@ -101,7 +101,7 @@
 	return result;
 }
 
-::UnseenBanner.sendMessage <- function(_canal, _texto, _categoria = null, _valor = null, _detalle = null, _hermano = null, _detalles = null, _contexto = null, _acciones = null, _comparacion = null, _cadaver = null, _talento = null, _suelo = null, _arma = null, _ruta = null)
+::UnseenBanner.sendMessage <- function(_canal, _texto, _categoria = null, _valor = null, _detalle = null, _hermano = null, _detalles = null, _contexto = null, _acciones = null, _comparacion = null, _cadaver = null, _talento = null, _suelo = null, _arma = null, _ruta = null, _efecto = null, _terreno = null)
 {
 	local json = "{\"canal\":\"" + ::UnseenBanner.jsonEscape(_canal) + "\",\"texto\":\"" + ::UnseenBanner.jsonEscape(_texto) + "\"";
 	if (_categoria != null) json += ",\"categoria\":\"" + ::UnseenBanner.jsonEscape(_categoria) + "\"";
@@ -130,6 +130,8 @@
 	// interrupts in a frame cut each other off, and a queued second is dropped by the next
 	// interrupt. Any cue can carry one without its composer knowing anything about routes.
 	if (_ruta != null) json += ",\"ruta\":\"" + ::UnseenBanner.jsonEscape(_ruta) + "\"";
+	if (_efecto != null) json += ",\"efecto\":\"" + ::UnseenBanner.jsonEscape(_efecto) + "\"";
+	if (_terreno != null) json += ",\"terreno\":\"" + ::UnseenBanner.jsonEscape(_terreno) + "\"";
 	json += "}";
 	::logInfo("UB_MSG:" + json);
 }
@@ -884,6 +886,13 @@
 	}
 };
 
+// The unfiltered capacity belongs to the stash, independent of either list's rows.
+::UnseenBanner.stashSpace <- function()
+{
+	local stash = ::World.Assets.getStash();
+	return "" + stash.getNumberOfEmptySlots() + "|" + stash.getCapacity();
+};
+
 // Shared by the character sheet and both market lists. Tabs keep the item
 // independent of the surrounding pipe-delimited market row. Preserve quantities
 // (including ammo), replacing the native wear percentage with exact condition.
@@ -989,29 +998,25 @@
 	{
 		return { id = _id, items = _items, index = 0 };
 	},
-	// What the ground under the company does to its rations, or null on ordinary ground.
-	//
-	// The daily settlement multiplies the food eaten by Const.World.TerrainFoodConsumption
-	// of the tile the company happens to be standing on when the day turns
-	// (asset_manager.update), and the table is not gentle: mountains eat double, desert
-	// half as much again, badlands a quarter more. The days-of-food figure above is
-	// vanilla's own plain division and ignores all of it, and it is deliberately left
-	// alone — it is the number the game itself shows, and two readings that disagree are
-	// worse than one that is honest about what it leaves out. So the ground gets a row of
-	// its own, and only when it costs more than plain ground.
-	//
-	// What crosses the bridge is a step, not the multiplier: the thresholds belong here
-	// and config may move them (5.1), while the wording only has to know that half is
-	// worse than a quarter.
+	function foodMultiplier(_tile)
+	{
+		local table = ::Const.World.TerrainFoodConsumption;
+		if (_tile == null || _tile.Type < 0 || _tile.Type >= table.len()) return 1.0;
+		return table[_tile.Type];
+	},
+	// assets.Food rounds daily consumption up before dividing the stock.
+	function dailyProvisions(_assets)
+	{
+		if (!_assets.m.IsUsingProvisions) return 0;
+		local player = ::World.State.getPlayer();
+		local mult = this.foodMultiplier(player != null ? player.getTile() : null);
+		return ::Math.ceil(_assets.getDailyFoodCost() * mult).tointeger();
+	},
 	function foodTerrain()
 	{
 		local player = ::World.State.getPlayer();
 		local tile = player != null ? player.getTile() : null;
-		if (tile == null) return null;
-
-		local table = ::Const.World.TerrainFoodConsumption;
-		if (tile.Type < 0 || tile.Type >= table.len()) return null;
-		local mult = table[tile.Type];
+		local mult = this.foodMultiplier(tile);
 		if (mult <= 1.0) return null;
 
 		local band = mult < 1.2 ? "slight"
@@ -1078,7 +1083,7 @@
 		if (_state.m.MenuStack.hasBacksteps() || _state.isInLoadingScreen()) return;
 		::UnseenBanner.sendMessage("interrupt", "", "world.speed." + this.speedState());
 	},
-	function open()
+	function open(_readOnly = false)
 	{
 		local assets = ::World.Assets;
 		local money = assets.getMoney();
@@ -1088,7 +1093,7 @@
 		// the companion can say that nobody is drawing wages without dividing.
 		local moneyDays = dailyMoney > 0 ? (money / dailyMoney).tointeger() : -1;
 		local food = assets.getFood();
-		local dailyFood = assets.getDailyFoodCost();
+		local dailyFood = this.dailyProvisions(assets);
 		// Days of food left at the current rate; -1 signals "no upkeep" (an empty
 		// roster) so it gets a meaningful row without dividing by zero.
 		local foodDays = dailyFood > 0 ? (food / dailyFood).tointeger() : -1;
@@ -1181,10 +1186,10 @@
 		}
 		general.push(this.item("world.status.money", "", "" + money,
 			dailyMoney + "|" + moneyDays));
-		general.push(this.item("world.status.food", "", "" + food));
+		general.push(this.item("world.status.food", "", "" + food, "" + dailyFood));
 		if (foodDays < 0) general.push(this.item("world.status.food.none"));
 		else general.push(this.item(foodDays == 1 ? "world.status.food.day" : "world.status.food.days", "", "" + foodDays));
-		local ground = this.foodTerrain();
+		local ground = dailyFood > 0 ? this.foodTerrain() : null;
 		if (ground != null) general.push(ground);
 		// The three consumables the topbar shows next to crowns and food. Vanilla's own
 		// UI data names armor parts "Supplies" (data_helper.convertAssetsInformationToUIData),
@@ -1195,13 +1200,16 @@
 		general.push(this.item("world.status.medicine", "", "" + assets.getMedicine(),
 			healing.DaysMin + "|" + healing.DaysMax + "|"
 				+ healing.MedicineMin + "|" + healing.MedicineMax));
+		local canCancelContract = !_readOnly && contract != null;
+		if (_readOnly) ambitionCancelable = false;
 		local ambitionCat = ambition == ""
 			? "world.status.ambition.none"
 			: (ambitionCancelable ? "world.status.ambition.cancelable" : "world.status.ambition");
 		general.push(this.item(ambitionCat, ambition, "", "",
 			ambitionCancelable ? "ambition.cancel" : ""));
-		general.push(this.item(contract != null ? "world.status.contract.cancelable" : "world.status.contract.none",
-			title, "", "", contract != null ? "contract.cancel" : ""));
+		local contractCat = contract == null ? "world.status.contract.none"
+			: (canCancelContract ? "world.status.contract.cancelable" : "world.status.contract");
+		general.push(this.item(contractCat, title, "", "", canCancelContract ? "contract.cancel" : ""));
 		if (contract != null)
 		{
 			local objectives = ::UnseenBanner.ContractObjectives.getTexts(contract);
@@ -3723,11 +3731,7 @@
 				_report.hungry + "|" + _report.unpaid);
 		}
 
-		// Days of food left, by the same division F2 speaks. It ignores the terrain
-		// multiplier vanilla applies when actually eating, so it is an estimate — but it
-		// is the estimate the player already has, and two readouts that disagree would be
-		// worse than one that rounds.
-		local dailyFood = _assets.getDailyFoodCost();
+		local dailyFood = ::UnseenBanner.WorldStatus.dailyProvisions(_assets);
 		local foodPart = "";
 		if (_assets.m.IsUsingProvisions && dailyFood > 0)
 		{
@@ -4812,6 +4816,7 @@
 
 		local player = _state.getPlayer();
 		local seconds = 0.0;
+		local rationSeconds = 0.0;
 		local prev = _from;
 		foreach( t in tiles )
 		{
@@ -4822,7 +4827,11 @@
 			{
 				local dx = t.Pos.X - prev.Pos.X;
 				local dy = t.Pos.Y - prev.Pos.Y;
-				seconds += ::Math.pow(dx * dx + dy * dy, 0.5) / speed;
+				local leg = ::Math.pow(dx * dx + dy * dy, 0.5) / speed;
+				seconds += leg;
+				if (_own)
+					rationSeconds += leg * (::UnseenBanner.FogView.isSeen(prev)
+						? ::UnseenBanner.WorldStatus.foodMultiplier(prev) : 1.0);
 			}
 			// Roads and rivers are counted only where the player has been. The length of
 			// the march is on screen as a drawn line, but what the ground under the fog
@@ -4841,7 +4850,7 @@
 		if (_own)
 		{
 			this.findDanger(player, tiles, out);
-			out.foodShort = this.foodRunsOut(out.hours) ? 1 : 0;
+			out.foodShort = perDay > 0 && this.foodRunsOut(rationSeconds / perDay) ? 1 : 0;
 			out.regions = this.collectRegions(_state, _from, tiles);
 			out.towns = this.collectTowns(_from, _to, tiles);
 		}
@@ -4849,17 +4858,16 @@
 	},
 	// Whether the larder outlasts the march. Silent unless it does not: this rides on the
 	// back of every order, and a supply report on each one would bury the order itself.
-	// The same division F2 and the daily upkeep warning already speak, so the three cannot
-	// disagree — and like them it ignores the terrain multiplier vanilla applies when the
-	// company actually eats, which is why this is a warning and not a countdown.
-	function foodRunsOut(_hours)
+	// _weightedDays already carries the terrain multiplier of each leg. The campaign
+	// multiplier stays; Const.World.Assets.FoodConsumptionMult does not, because it is
+	// 1/SecondsPerDay — asset_manager's per-second rate, not a daily one.
+	function foodRunsOut(_weightedDays)
 	{
-		if (_hours <= 0) return false;
+		if (_weightedDays <= 0) return false;
 		local assets = ::World.Assets;
 		if (!assets.m.IsUsingProvisions) return false;
-		local daily = assets.getDailyFoodCost();
-		if (daily <= 0) return false;
-		return assets.getFood().tofloat() / daily * 24.0 < _hours;
+		local daily = assets.getDailyFoodCost() * assets.m.FoodConsumptionMult;
+		return assets.getFood() < daily * _weightedDays;
 	},
 	// Append _tile's named area to _names if it is one the list does not already hold.
 	// Fog-gated like every other map readout: ground the player has not uncovered names no
@@ -8193,6 +8201,8 @@
 	function handles(_code)
 	{
 		if (!this.m.Active) return false;
+		if (_code == ::UnseenBanner.WorldStatus.ToggleKey) return true;
+		if (::UnseenBanner.WorldStatus.isActive() && _code == this.EscapeKey) return true;
 		return _code == this.InspectKey
 			|| _code == this.ActionKey
 			|| (_code == this.EscapeKey && (this.m.ActionMode || this.m.ConfirmMode))
@@ -8203,6 +8213,8 @@
 	},
 	function reset()
 	{
+		if (this.m.Active && ::UnseenBanner.WorldStatus.isActive())
+			::UnseenBanner.WorldStatus.reset();
 		this.m.Screen = null;
 		this.m.Module = null;
 		this.m.Sections = null;
@@ -8741,7 +8753,7 @@
 		this.refreshSemantic(saved, section);
 		::UnseenBanner.sendMessage("interrupt", _action.name,
 			"world.market.result." + _action.result, _action.price,
-			"" + ::World.Assets.getMoney());
+			"" + ::World.Assets.getMoney() + "|" + ::UnseenBanner.stashSpace());
 	},
 	function executeAction()
 	{
@@ -8847,7 +8859,8 @@
 		local section = this.currentSection();
 		// The market already speaks its own position. Share the stash heading
 		// with C/I, including when Page Up/Down restores a previously focused item.
-		local heading = section.id == "sell" && _includeSection ? "stash|||1" : null;
+		local heading = section.id == "sell" && (_includeSection || this.m.ItemIndex == 0)
+			? "stash|||1|" + ::UnseenBanner.stashSpace() : null;
 		// Only the sell list starts with a commands row. Keep native source
 		// indices intact and count just the filtered merchandise for speech.
 		local skip = section.id == "sell" ? 1 : 0;
@@ -8874,6 +8887,29 @@
 	function onKey(_code)
 	{
 		if (!this.m.Active) return;
+		// F2 borrows the map list read-only. Keep the shop cursor, tooltip and
+		// any pending sale intact, even when Enter is pressed on a contract.
+		local status = ::UnseenBanner.WorldStatus;
+		if (status.isActive())
+		{
+			if (_code == status.ToggleKey || _code == this.EscapeKey)
+			{
+				status.close();
+				if (this.m.ConfirmMode) this.announceConfirmation();
+				else if (this.m.ActionMode) this.announceAction();
+				else if (this.m.DetailMode) this.showDetail();
+				else this.announceItem(true);
+			}
+			else if (_code == status.ActionKey) status.announceItem();
+			else if (status.handles(_code)) status.onKey(_code);
+			return;
+		}
+		if (_code == status.ToggleKey)
+		{
+			::UnseenBanner.TooltipNav.hide();
+			status.open(true);
+			return;
+		}
 		if (this.m.ConfirmMode)
 		{
 			if (_code == this.InspectKey || _code == this.EscapeKey)
@@ -11910,7 +11946,7 @@
 	// whether a skill is armed. Every one of them is spoken AFTER everything the
 	// readout already said, so sweeping hexes stays as fast to hear as before and the
 	// new clauses are what a player interrupts through, never what he waits for.
-	function extras(_active, _tile)
+	function extras(_active, _tile, _full)
 	{
 		if (_active == null || _tile == null) return null;
 		local activeTile = _active.getTile();
@@ -11925,13 +11961,14 @@
 		// job, so the spoken height clause goes. Zone of control and move cost stay —
 		// no cue carries them, and silencing them would cost facts rather than repeat
 		// them. Zero is the value the companion already treats as level ground.
-		if (!::UnseenBanner.Options.areSpokenExtrasEnabled()) elev = 0;
+		if (!_full && !::UnseenBanner.Options.areSpokenExtrasEnabled()) elev = 0;
 
 		// Enemies exerting zone of control over the tile — the same count the AI
 		// consults before disengaging (ai_disengage reads it off the destination
 		// tile). Standing here means each of them gets a free attack the moment this
 		// man walks away, which is exactly the trap a blind player cannot see coming.
-		local zoc = _tile.getZoneOfControlCountOtherThan(_active.getAlliedFactions());
+		local zoc = _tile.IsVisibleForPlayer
+			? _tile.getZoneOfControlCountOtherThan(_active.getAlliedFactions()) : 0;
 
 		return "" + elev + "|" + zoc + "|" + this.moveCost(_active, _tile);
 	},
@@ -12036,9 +12073,44 @@
 		}
 		return out;
 	},
-	function announce(_active)
+	// Mirror tactical_queryTileTooltipData for the keyboard cursor. Calling the
+	// native query directly would describe the mouse's last hovered tile.
+	function terrainDetail(_active, _tile)
+	{
+		local pos = _tile.SquareCoords;
+		local size = ::Tactical.getMapSize();
+		local props = ::Tactical.State.getStrategicProperties();
+		local edge = _tile.IsVisibleForPlayer && (props == null || !props.IsFleeingProhibited)
+			&& (pos.X == 0 || pos.Y == 0 || pos.X == size.X - 1 || pos.Y == size.Y - 1);
+		local ap = "";
+		local fatigue = "";
+		local costs = _active.getActionPointCosts();
+		local effort = _active.getFatigueCosts();
+		if (_tile.Type != ::Const.Tactical.TerrainType.Impassable
+			&& _tile.Type < costs.len() && _tile.Type < effort.len())
+		{
+			local step = ::Math.abs(_tile.Level - _active.getTile().Level) == 1;
+			ap = "" + (costs[_tile.Type] + (step ? _active.getLevelActionPointCost() : 0));
+			fatigue = "" + (effort[_tile.Type] + (step ? _active.getLevelFatigueCost() : 0));
+		}
+		local strings = ::Const.Strings.Tactical;
+		local description = "";
+		if (_tile.Subtype > 0 && _tile.Subtype < strings.TerrainName.len())
+			description = strings.TerrainName[_tile.Subtype] + ". " + strings.TerrainDescription[_tile.Subtype];
+		foreach( line in ::Const.Tactical.TerrainEffectTooltip[_tile.Type] )
+			if ("text" in line) description += " " + line.text + ".";
+		return "" + _tile.Level + "|" + (_tile.IsHidingEntity ? "1" : "0")
+			+ "|" + (edge ? "1" : "0") + "|" + ap + "|" + fatigue + "|" + description;
+	},
+	function announce(_active, _full = false)
 	{
 		local tile = this.m.CursorTile;
+		if (_full && (tile == null || !tile.IsDiscovered))
+		{
+			::UnseenBanner.sendMessage("interrupt", "", "tile.unexplored");
+			return;
+		}
+		local effect = tile.IsDiscovered && tile.IsVisibleForPlayer ? tile.Properties.Effect : null;
 		local name = "";
 		local kind = "empty";
 		local actor = null;
@@ -12160,13 +12232,13 @@
 		// In sonar-only mode the morale phrase carries this, so the spoken clause is
 		// dropped rather than doubled. Everything else in the readout — name, health,
 		// distance, bearing — has no cue and is always spoken.
-		if (!::UnseenBanner.Options.areSpokenExtrasEnabled()) morale = "";
+		if (!_full && !::UnseenBanner.Options.areSpokenExtrasEnabled()) morale = "";
 		// The corpse clause leaves the same way and for the same reason, now that the hex
 		// rasps a cue of its own for it (user, ago 2026): in sounds-only mode the sound IS
 		// the answer, and "Corpse: ..." spoken over it is exactly the doubling that mode
 		// exists to remove. V still names the body on demand — that is a question the
 		// player asked, not the cursor volunteering.
-		if (!::UnseenBanner.Options.areSpokenExtrasEnabled()) corpseName = "";
+		if (!_full && !::UnseenBanner.Options.areSpokenExtrasEnabled()) corpseName = "";
 
 		local detail = kind + "|" + dist + "|" + dir + "|" + hp + "|" + hpMax
 			+ "|" + morale;
@@ -12206,10 +12278,12 @@
 		// out with a bogus position glued to its tail. Ground items use their dedicated
 		// `suelo` field rather than overloading another globally post-processed field.
 		::UnseenBanner.sendMessage("interrupt", name, "tile.readout", "" + tile.Type,
-			detail, null, null, null, null, this.extras(_active, tile),
+			detail, null, null, null, null, this.extras(_active, tile, _full),
 			corpseName != "" ? corpseName : null, null,
 			groundItems != "" ? groundItems : null,
-			weapon != "" ? weapon : null);
+			weapon != "" ? weapon : null, null,
+			effect != null && "Tooltip" in effect ? effect.Tooltip : null,
+			_full ? this.terrainDetail(_active, tile) : null);
 	},
 	// On-demand detail for whatever stands on the cursor tile (the v key). Reads the
 	// same funnel the mouse tooltip is built from (actor.getTooltip), honouring fog
@@ -15664,6 +15738,8 @@
 				+ "|" + (counted ? "" + (this.m.ItemIndex + 1 - skip) : "")
 				+ "|" + (counted ? "" + (this.m.Items.len() - skip) : "")
 				+ "|" + (_includeSection ? "1" : "0");
+			if (section.id == "stash" && (_includeSection || this.m.ItemIndex == 0))
+				context += "|" + ::UnseenBanner.stashSpace();
 		}
 		// The talent star rides along only on the eight attribute rows; a formation
 		// target has borrowed this row's category and must not carry it.
@@ -17402,7 +17478,7 @@
 	// still answers F1 with something true rather than with silence.
 	Contexts = {
 		["combat"] = ["cursor", "recenter", "enemies", "allies", "inspect",
-			"inspectlist", "quickequipment", "quickeffects", "skills", "quickstats",
+			"terrain", "inspectlist", "quickequipment", "quickeffects", "skills", "quickstats",
 			"quickbags", "quickarmor", "act", "pickup", "status", "turnorder",
 			"unitturn", "threats", "adjacent", "neighbours", "area", "factors",
 			"hotkeys", "sheet", "endround", "wait"],
@@ -17422,7 +17498,8 @@
 		["world.sheet"] = ["sections", "move", "details", "actions", "switch",
 			"formation", "close"],
 		["world.town"] = ["move", "activate", "situations", "leave"],
-		["world.market"] = ["pages", "move", "actions", "details", "compare", "back"],
+		["world.market"] = ["status", "pages", "move", "actions", "details", "compare", "back"],
+		["world.marketstatus"] = ["move", "close"],
 		["world.recruit"] = ["move", "details", "actions", "back"],
 		["world.tavern"] = ["move", "buy", "reread", "back"],
 		["world.temple"] = ["move", "injuries", "pay", "back"],
@@ -18055,7 +18132,8 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 	if (_state.m.WorldTownScreen != null && _state.m.WorldTownScreen.isVisible())
 	{
 		local screen = _state.m.WorldTownScreen;
-		if (::UnseenBanner.WorldShop.isCurrent(screen)) return "world.market";
+		if (::UnseenBanner.WorldShop.isCurrent(screen))
+			return ::UnseenBanner.WorldStatus.isActive() ? "world.marketstatus" : "world.market";
 		if (::UnseenBanner.WorldHire.isCurrent(screen)) return "world.recruit";
 		if (::UnseenBanner.WorldTavern.isCurrent(screen)) return "world.tavern";
 		if (::UnseenBanner.WorldTemple.isCurrent(screen)) return "world.temple";
@@ -19477,7 +19555,7 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 
 		// Market (phase 2.3b): the town screen remains technically visible behind its
 		// shop module, so give the market cursor priority over the town list. Escape is
-		// captured only inside an action/confirmation sub-list. At the normal item level
+		// captured inside status, actions and confirmations. At the normal item level
 		// it falls through to MenuStack and returns to the town frame.
 		if (townFree
 			&& ::UnseenBanner.WorldShop.isCurrent(this.m.WorldTownScreen)
@@ -20637,6 +20715,8 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 								this.Tactical.Entities, shift, this);
 						else if (isInspectMenuKey)
 							::UnseenBanner.TileCursor.onInspectMenuKey(code, shift, active);
+						else if (isInspectKey && (_key.getModifier() & 4) != 0)
+							::UnseenBanner.TileCursor.announce(active, true);
 						else if (isInspectKey)
 							::UnseenBanner.TileCursor.inspect(active);
 						else if (isActKey)

@@ -152,7 +152,8 @@ namespace TheUnseenBanner.Companion
                 string spoken = categoria switch
                 {
                     "tile.readout" => ComposeTileReadout(
-                        valor, texto, detalle, cadaver, comparacion, suelo, arma),
+                        valor, texto, detalle, cadaver, comparacion, suelo, arma,
+                        GetOptionalString(root, "efecto"), GetOptionalString(root, "terreno")),
                     "combat.log" => ComposeCombatLog(texto, valor),
                     "combat.move.unit" => ComposeUnitMove(texto, valor, detalle),
                     "combat.skill.selected" => ComposeSkillSelected(texto, valor, detalle),
@@ -213,6 +214,8 @@ namespace TheUnseenBanner.Companion
                     "world.market.confirm" => ComposeMarketConfirmation(texto, valor, detalle),
                     "world.market.confirm.cancelled" => L10n.F(categoria, texto),
                     "world.market.error" => L10n.T("world.market.error." + valor),
+                    "world.market.result.buy" or "world.market.result.sell"
+                        => ComposeTrade(categoria, texto, valor, detalle),
                     string key when key.StartsWith("world.market.result.", StringComparison.Ordinal)
                         => L10n.F(key, texto, valor, detalle),
                     "world.recruit.candidate" => ComposeRecruitCandidate(texto, valor, detalle),
@@ -540,6 +543,8 @@ namespace TheUnseenBanner.Companion
                     : "world.character.position", parts[1], parts[2]);
                 result = spoken.Length > 0 ? spoken + " " + position : position;
             }
+            if (parts[0] == "stash" && parts.Length >= 6)
+                return StashSpace(parts[4], parts[5]) + " " + result;
             bool includeSection = parts.Length > 3 && parts[3] == "1";
             if (!includeSection) return result;
 
@@ -902,6 +907,17 @@ namespace TheUnseenBanner.Companion
             }
 
             return string.Join(" ", facts);
+        }
+
+        private static string StashSpace(string free, string capacity) =>
+            L10n.F(free == "0" ? "stash.full" : "stash.space", free, capacity);
+
+        private static string ComposeTrade(string category, string item, string price, string detail)
+        {
+            // Older mod zips only sent the balance. Keep the whole receipt in one interrupt.
+            string[] fields = detail.Split('|');
+            string result = L10n.F(category, item, price, fields[0]);
+            return fields.Length < 3 ? result : result + " " + StashSpace(fields[1], fields[2]);
         }
 
         private static string ComposeMarketScreen(string name, string money, string description)
@@ -1728,7 +1744,9 @@ namespace TheUnseenBanner.Companion
             string corpseName,
             string extras,
             string groundItems,
-            string weapon)
+            string weapon,
+            string effect,
+            string terrainDetail)
         {
             string[] parts = detail.Split('|');
             string kind = parts.Length > 0 ? parts[0] : "";
@@ -1788,7 +1806,17 @@ namespace TheUnseenBanner.Companion
             // ear, so they must never delay the words he is listening for — he
             // interrupts through them, he does not wait for them.
             string more = ComposeTileExtras(extras);
-            return more.Length > 0 ? readout + " " + more : readout;
+            if (more.Length > 0) readout += " " + more;
+            if (effect.Length > 0) readout = effect.TrimEnd('.') + ". " + readout;
+            if (terrainDetail.Length == 0) return readout;
+
+            string[] facts = terrainDetail.Split('|', 6);
+            if (facts.Length != 6) return readout;
+            readout += " " + L10n.F("tile.level", facts[0]);
+            if (facts[1] == "1") readout += " " + L10n.T("tile.concealment");
+            if (facts[2] == "1") readout += " " + L10n.T("tile.retreat");
+            if (facts[3].Length > 0) readout += " " + L10n.F("tile.crossing", facts[3], facts[4]);
+            return facts[5].Length > 0 ? readout + " " + facts[5] : readout;
         }
 
         /// <summary>Add an enemy's main-hand weapon without changing the name of
@@ -2697,12 +2725,7 @@ namespace TheUnseenBanner.Companion
             return spoken + " " + warning;
         }
 
-        /// <summary>Word what the ground under the company does to its rations. The
-        /// days of food above are vanilla plain division and ignore this multiplier
-        /// entirely, so this is a row of its own rather than a correction: that figure is
-        /// the one the game itself shows, and two readings that disagree would be worse
-        /// than one honest about what it leaves out. band is a semantic step rather than
-        /// the raw multiplier, so moving the thresholds never reaches this side.</summary>
+        /// <summary>Explain the terrain surcharge already included in F2's daily rate.</summary>
         private static string ComposeStatusFoodTerrain(string terrain, string band)
         {
             return L10n.F("world.status.food.terrain." + band, TerrainWord(terrain, false));

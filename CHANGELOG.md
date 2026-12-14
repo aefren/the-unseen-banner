@@ -19,6 +19,17 @@
   with a recorded purchase price include the potential profit or loss in town.
 - Shift+A reads all unlocked bag slots in combat, including empty ones.
 
+### Tactical terrain, provisions and market status
+
+- The combat cursor announces visible tile effects first. Alt+V gives the full
+  tile report, including terrain modifiers, concealment and retreat edges.
+- F2 and daily warnings account for the current terrain's food cost. Travel
+  warnings estimate consumption separately for each leg of the route.
+- Entering Stash in C/I or the market announces free slots and capacity.
+  Home repeats the count. Purchases and sales also report remaining space.
+  F2 opens a read-only company status list in shops. F2 or Escape restores
+  the previous focus.
+
 ### On the map: the sonar hears what is on screen
 
 The map sonar now pings only what a sighted player would see on screen. Walk
