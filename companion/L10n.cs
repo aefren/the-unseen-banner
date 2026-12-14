@@ -302,6 +302,7 @@ namespace TheUnseenBanner.Companion
             ["combat.skill.selected"] = "{0}. {1} action points, {2} fatigue.",
             ["combat.skill.choose_target"] = "Choose a target.",
             ["combat.skill.deselected"] = "{0}, deselected.",
+            ["combat.skill.unusable"] = "{0} can't be used right now.",
             ["combat.move"] = "Moving {0} tiles.",
             ["combat.move.one"] = "Moving 1 tile.",
             ["combat.move.here"] = "Already there.",

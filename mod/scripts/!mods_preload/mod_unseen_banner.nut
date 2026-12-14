@@ -11524,11 +11524,7 @@
 
 		// A targeted skill armed on the active man turns the survey into a target
 		// preview: announce() then adds validity + hit chance for the cursor tile.
-		this.m.CurrentSkill = null;
-		if (_state != null && _state.getSelectedSkillID() != null)
-		{
-			this.m.CurrentSkill = _active.getSkills().getSkillByID(_state.getSelectedSkillID());
-		}
+		this.m.CurrentSkill = ::UnseenBanner.armedSkill(_state, _active);
 
 		this.ensureAnchored(_active);
 
@@ -11731,9 +11727,7 @@
 	// names. One utterance, like Ctrl+B: it is never more than a handful of units.
 	function announceArea(_active, _state)
 	{
-		local skill = null;
-		if (_state != null && _state.getSelectedSkillID() != null)
-			skill = _active.getSkills().getSkillByID(_state.getSelectedSkillID());
+		local skill = ::UnseenBanner.armedSkill(_state, _active);
 		if (skill == null)
 		{
 			::UnseenBanner.sendMessage("interrupt", "", "combat.area.noskill");
@@ -11768,9 +11762,7 @@
 	// can see. An icon some other mod invents is passed on as neither.
 	function announceFactors(_active, _state)
 	{
-		local skill = null;
-		if (_state != null && _state.getSelectedSkillID() != null)
-			skill = _active.getSkills().getSkillByID(_state.getSelectedSkillID());
+		local skill = ::UnseenBanner.armedSkill(_state, _active);
 		if (skill == null)
 		{
 			::UnseenBanner.sendMessage("interrupt", "", "combat.area.noskill");
@@ -13078,6 +13070,23 @@
 //     already drains frame by frame).
 // Skill *selection* itself is narrated from the setActionStateBySkill funnel
 // below, not here.
+
+// The skill the player has armed on _active, or null. Every question "is a skill
+// armed?" goes through here, never through getSelectedSkillID() alone: vanilla's
+// turn change (turnsequencebar_onNextTurn) resets CurrentActionState but leaves
+// SelectedSkillID behind, so a skill armed and then neither fired nor cancelled
+// outlives its brother's turn. Vanilla only trusts the ID while the state is
+// SkillSelected; trusting the ID alone sent G to fire the previous brother's Aimed
+// Shot instead of walking — in silence when the new brother lacks that skill, and
+// as an unasked-for attack when he has it.
+::UnseenBanner.armedSkill <- function(_state, _active)
+{
+	if (_state == null || _active == null) return null;
+	if (_state.getCurrentActionState() != ::Const.Tactical.ActionState.SkillSelected) return null;
+	local id = _state.getSelectedSkillID();
+	return id == null ? null : _active.getSkills().getSkillByID(id);
+};
+
 ::UnseenBanner.Combat = {
 	ActKeys = {
 		[17] = true // g -> act on the focused tile
@@ -13094,8 +13103,16 @@
 		// self-targeted skill still fires and a move is simply a no-op.
 		if (_cursorTile == null) _cursorTile = _active.getTile();
 
-		if (_state.getSelectedSkillID() != null)
+		local skill = ::UnseenBanner.armedSkill(_state, _active);
+		if (skill != null)
 		{
+			// executeEntitySkill returns without a word when the skill cannot be used
+			// or paid for; only a bad target gets vanilla's "Invalid target!".
+			if (!skill.isUsable() || !skill.isAffordable())
+			{
+				::UnseenBanner.sendMessage("interrupt", skill.getName(), "combat.skill.unusable");
+				return;
+			}
 			_state.executeEntitySkill(_active, _cursorTile);
 		}
 		else

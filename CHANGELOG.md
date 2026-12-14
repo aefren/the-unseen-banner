@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed: G stopped moving after a turn ended with a skill selected
+
+If a brother's turn ended with a skill still selected, without using or
+cancelling it, `G` stopped walking the brothers who came after him, without a
+word. If the next brother had that same skill, `G` could even use it on the
+cursor tile. Now `G` walks unless the brother whose turn it is has a skill
+selected, and it says so when the selected skill can't be used right now.
+
 ## 1.6
 
 Version 1.6 is mostly about the world map. You now hear how many men a party
