@@ -1717,9 +1717,11 @@
 		// HasRoad exposes the generated road network even while a tile is still under
 		// fog. Gate every road lookup here so the cursor cannot reveal either a road on
 		// unexplored ground or its continuation through an unexplored neighbour. "Under
-		// fog" is the fog drawn on screen (FogView), not the engine's flag.
-		if (!_river && !::UnseenBanner.FogView.isSeen(_tile)) return false;
-		return _river ? _tile.HasRiver : _tile.HasRoad;
+		// fog" is the fog drawn on screen (FogView), not the engine's flag. The road flag
+		// is asked first because it is the cheap question: Shift+R puts this to every hex
+		// on screen, and only the few with a road need the fog's two rings of neighbours.
+		if (_river) return _tile.HasRiver;
+		return _tile.HasRoad && ::UnseenBanner.FogView.isSeen(_tile);
 	},
 	// The hex directions in which _tile's road (or river) continues, comma-separated. A
 	// tile that carries none itself still answers, and then the directions are where one
@@ -2858,31 +2860,28 @@
 	// moved" from "the map is gone". Must stay well under the companion's own
 	// worldSceneTimeoutMilliseconds.
 	Heartbeat = 1.0,
-	// Two ranges, in tiles, and what divides them is not the category but what gates it.
+	// There is no range in tiles: the screen is the range (user request, dic 2026). A cue
+	// is heard only while the thing is on the screen a sighted player would be looking at,
+	// so the scene follows the camera - the explorer's cursor, the arrow keys' pan - and
+	// the zoom, reaching further the more the view is pulled back. It is the same test, and
+	// the same reasoning, as Ctrl+G's (see WorldTerrain): camera.isInsideScreen, vanilla's
+	// own question for whether a town's animation is seen. It replaced two fixed reaches,
+	// twelve tiles for parties and twenty for places, which at the normal zoom pinged things
+	// well off the top and bottom of the screen and at a far zoom fell silent on things
+	// still in plain view.
 	//
-	// A party has to be SEEN: the fog test in the party loop is what earns it a ping at
-	// all, so this range is only a second, tighter opinion on top of sight - the one that
-	// keeps a cue the company can technically see from being read as a neighbour.
-	Range = 12,
-	// A settlement, a camp or a ruin has only to have been FOUND. Once discovered it stays
-	// drawn on a sighted player's screen whether or not the company can currently see it,
-	// so the ear has no business losing it at twelve tiles while the eye keeps it. That is
-	// the whole argument, and it is why one number serves both: the question is never what
-	// kind of thing it is, it is whether sight already answered.
+	// What earns a ping at all is unchanged, and the screen is a second gate on top of it:
+	// a party has to be SEEN (the fog test in kindOf), a settlement, a camp or a ruin only to
+	// have been FOUND, because once discovered it stays drawn whether or not the company can
+	// see it right now.
 	//
-	// It costs nothing where the map is busy. The list is sorted nearest-first and then
-	// capped at four, so the extra reach can only ever add something where fewer than four
-	// already stand within Range - the empty frontier, which is precisely where a bearing
-	// towards somewhere worth walking to is worth having. What keeps the map from becoming
-	// a wall of sound is NOT either of these numbers, as the comment here used to claim:
-	// it is MaxPerCategory. Four pings a category is four whether they come from four
-	// tiles away or forty.
+	// What keeps a busy screen from becoming a wall of sound is MaxPerCategory, not the
+	// reach: four pings a category is four whether they come from four tiles away or forty.
+	// The companion's pan saturates near eight tiles and its pitch near nine, so at a far
+	// zoom much of the screen says "far, that way" rather than a bearing. That is the
+	// honest limit of a cue, and the reason L exists: the list speaks the exact distance
+	// and the o'clock the pan can no longer carry.
 	//
-	// The companion's pan saturates near eight tiles and its pitch near nine, so anything
-	// at twenty says "far, that way" rather than a bearing; only loudness still separates
-	// it from one at twelve. That is the honest limit of a cue, and the reason L exists:
-	// the list speaks the exact distance and the o'clock the pan can no longer carry.
-	DiscoveredRange = 20,
 	// Nearest N of each category. A sonar is for orientation, not for an inventory:
 	// past a handful of simultaneous cues the ear stops separating directions.
 	MaxPerCategory = 4,
@@ -3021,7 +3020,13 @@
 			e = _entity
 		};
 	},
-	// Everything in range, per category, nearest first and capped. Only the categories
+	// Whether a sighted player has _entity on screen right now: its own position, the one
+	// vanilla hands isInsideScreen when it asks the same question for a town's animation.
+	function isOnScreen(_camera, _entity)
+	{
+		return _camera.isInsideScreen(_entity.getPos(), 0);
+	},
+	// Everything on screen, per category, nearest first and capped. Only the categories
 	// the player has switched on are walked: a scan nobody will hear is one the map
 	// does not have to pay for.
 	function collect(_player, _originTile)
@@ -3034,6 +3039,7 @@
 		// Asked once per scan rather than once per entity: each answer is an MSU lookup.
 		local on = {};
 		foreach( id in this.Order ) on[id] <- this.isEnabled(id);
+		local camera = ::World.getCamera();
 
 		if (on.settlement)
 		{
@@ -3046,9 +3052,8 @@
 				// screen whether or not the company can currently see it.
 				if (s == null || !s.isAlive() || s.getTile() == null) continue;
 				if (!s.isDiscovered()) continue;
-				local at = this.offset(_originTile, s.getTile(), s);
-				if (at.d > this.DiscoveredRange) continue;
-				found.settlement.push(at);
+				if (!this.isOnScreen(camera, s)) continue;
+				found.settlement.push(this.offset(_originTile, s.getTile(), s));
 			}
 		}
 
@@ -3065,9 +3070,8 @@
 				if (l.getTile() == null) continue;
 				if (::UnseenBanner.isLandmark(l)) continue;
 				if (!l.isDiscovered()) continue;
-				local at = this.offset(_originTile, l.getTile(), l);
-				if (at.d > this.DiscoveredRange) continue;
-				found.location.push(at);
+				if (!this.isOnScreen(camera, l)) continue;
+				found.location.push(this.offset(_originTile, l.getTile(), l));
 			}
 		}
 
@@ -3076,15 +3080,16 @@
 			// One ping per battle, not per combatant: the parties of a fight stand within
 			// contact range of each other, so two or three cues there would land on the
 			// same spot and sound like one smeared ping. Keyed by the combat ID the
-			// engine stamped on every party in it, kept at the participant nearest the
-			// origin. A battle is heard when any one of its parties is in sight, which is
-			// when its swords are on a sighted player's screen.
+			// engine stamped on every party in it, kept at the on-screen participant
+			// nearest the origin. A battle is heard when any one of its parties is in
+			// sight and on screen, which is when its swords are on a sighted player's
+			// screen.
 			local battles = {};
 			// Scanned around the COMPANY even when the origin is the cursor, and never
 			// around the cursor: a party can only be in the mix if the company can see
 			// it (kindOf's isHiddenToPlayer gate), so a ball centred on a cursor four
 			// hexes out would drop the visible parties standing next to the company -
-			// still well inside Range of the cursor, and still owed a ping. Only the
+			// still on screen around the cursor, and still owed a ping. Only the
 			// offsets move to the cursor; the sight that earns them does not.
 			//
 			// The radius is the company's real vision rather than the survey's flat
@@ -3098,8 +3103,10 @@
 			{
 				local kind = this.kindOf(e, _player);
 				if (kind == null) continue;
+				// Before the battle bookkeeping as well as the party's own ping: a fight is
+				// placed at a participant the player can actually see on screen.
+				if (!this.isOnScreen(camera, e)) continue;
 				local at = this.offset(_originTile, e.getTile(), e);
-				if (at.d > this.Range) continue;
 				if (on[kind]) found[kind].push(at);
 				if (on.battle && e.isInCombat())
 				{
@@ -3118,13 +3125,15 @@
 
 		// The company's own ping, and only while the cursor owns the origin: measured
 		// FROM the company it would be a cue on top of the listener, saying nothing.
-		// Deliberately added AFTER the per-category cap and outside the Range filter
+		// Deliberately added AFTER the per-category cap and outside the screen filter
 		// rather than inside the party loop, because this is the anchor the rest of the
 		// scene is read against: four noble patrols near a town must not be able to push
-		// it out of its own category, and a cursor that has wandered past Range is
-		// exactly when the ear needs it most. The companion clamps pan and floors the
-		// distance gain, so an anchor thirty tiles out stays quietly audible and
-		// hard-panned instead of vanishing.
+		// it out of its own category, and a cursor that has carried the view away from
+		// the company is exactly when the ear needs it most. The one exception to "only
+		// what is on screen", kept on purpose: the 1.4 field test found the anchor was
+		// what made a wandering cursor readable at all. The companion clamps pan and
+		// floors the distance gain, so an anchor thirty tiles out stays quietly audible
+		// and hard-panned instead of vanishing.
 		if (fromCursor && on.company)
 		{
 			found.company.push(this.offset(_originTile, _player.getTile(), _player));
@@ -3239,7 +3248,7 @@
 // close, and the muscle memory carries over from combat.
 //
 // Every row comes out of WorldSonar.collect, the very call that builds the scene being
-// heard, so the list and the cues cannot disagree about range, fog or the four-per-
+// heard, so the list and the cues cannot disagree about the screen, fog or the four-per-
 // category cap. What can be heard is what can be walked to, by construction rather than
 // by two code paths being kept in step by hand.
 ::UnseenBanner.WorldRadar <- {
@@ -3328,17 +3337,12 @@
 		if (this.isStale(this.origin())) return false;
 		return this.m.Index >= 0 && this.m.Index < this.m.Items.len();
 	},
-	function build(_originTile)
+	// The rows the sonar is sounding from _originTile right now, nearest first.
+	function gather(_originTile)
 	{
-		this.m.Detail = null;
-		this.m.DetailIndex = 0;
-		this.m.Items = [];
-		this.m.Index = -1;
-		this.m.OriginX = _originTile.SquareCoords.X;
-		this.m.OriginY = _originTile.SquareCoords.Y;
-
+		local items = [];
 		local player = ::World.State.getPlayer();
-		if (player == null) return;
+		if (player == null) return items;
 
 		local found = ::UnseenBanner.WorldSonar.collect(player, _originTile);
 		foreach( kind in ::UnseenBanner.WorldSonar.Order )
@@ -3347,19 +3351,46 @@
 			foreach( at in found[kind] )
 			{
 				if (at.e == null || at.e.getTile() == null) continue;
-				this.m.Items.push({ e = at.e, kind = kind, d = at.d });
+				// The key sameRows compares, taken while the entity is known to be alive:
+				// a row held from an earlier press may point at a party destroyed since.
+				items.push({ e = at.e, kind = kind, d = at.d, key = kind + ":" + at.e.getID() });
 			}
 		}
 		// Nearest first with the categories mixed, not grouped: a sweep answers "what is
 		// around here", in the order the ear would reach for it, and every row says which
 		// kind it is anyway.
-		::UnseenBanner.WorldSurvey.sortByDistance(this.m.Items);
+		::UnseenBanner.WorldSurvey.sortByDistance(items);
+		return items;
+	},
+	function adopt(_originTile, _items)
+	{
+		this.m.Detail = null;
+		this.m.DetailIndex = 0;
+		this.m.Items = _items;
+		this.m.Index = -1;
+		this.m.OriginX = _originTile.SquareCoords.X;
+		this.m.OriginY = _originTile.SquareCoords.Y;
+	},
+	// Since the sonar hears only what is on screen, the list can go stale without the
+	// origin moving at all: the arrow keys pan the view, Page Up and Page Down zoom it, a
+	// contract's moveTo or an onlooker's mouse carries it off. Those do not share one
+	// funnel to hook, so the question is asked of the result instead: does the list still
+	// hold exactly what is sounding? Rows are compared by entity and kind, never by order, so a party walking
+	// a tile under the list does not throw it away - only something entering or leaving.
+	function sameRows(_items)
+	{
+		if (this.m.Items == null || this.m.Items.len() != _items.len()) return false;
+		local held = {};
+		foreach( it in this.m.Items ) held[it.key] <- true;
+		foreach( it in _items ) if (!(it.key in held)) return false;
+		return true;
 	},
 	function cycle(_step, _state)
 	{
 		local originTile = this.origin();
 		if (originTile == null) return;
-		if (this.isStale(originTile)) this.build(originTile);
+		local fresh = this.gather(originTile);
+		if (this.isStale(originTile) || !this.sameRows(fresh)) this.adopt(originTile, fresh);
 
 		if (this.m.Items.len() == 0)
 		{
@@ -5916,11 +5947,21 @@
 
 // Visible footprint summary. Vanilla F toggles the footprint overlay; Shift+F is its
 // spoken counterpart and answers the quick strategic question "which way are the tracks?"
-// without opening the map cursor or reading one hex at a time. It scans only the current
-// vision circle of the company — player_party.getVisionRadius already includes daytime,
-// terrain, camping and Lookout modifiers — then groups every live footprint type found on
-// those tiles by the six world-map directions. getAllFootprintsAtPos remains the authority
-// for whether a footprint still exists; expired prints never enter the count.
+// without opening the map cursor or reading one hex at a time. It groups every live
+// footprint type found by the six world-map directions, measured from the company or the
+// explorer's cursor, as Ctrl+G and Shift+R are (user request, dic 2026).
+//
+// A hex has to pass three tests, and only the first two are shared with Shift+R:
+// - on screen (ScreenSweep), so the reach follows the camera and the zoom;
+// - clear of the fog drawn on screen (FogView). It used to be the engine's IsDiscovered,
+//   which runs a couple of hexes ahead of the cloud and let the sweep name prints under it;
+// - inside the company's current vision circle. Unlike a road, a footprint is not ground
+//   that stays drawn once explored; nothing in the scripts says whether the engine shows
+//   prints outside sight, so this keeps to the sight the readout was built on until that is
+//   checked on screen. player_party.getVisionRadius already includes daytime, terrain,
+//   camping and Lookout modifiers.
+// getAllFootprintsAtPos remains the authority for whether a footprint still exists;
+// expired prints never enter the count.
 //
 // The native query exposes footprint TYPES present at a position, not its individual sprite
 // instances. One count therefore means one visible trail segment of one type on one tile.
@@ -5955,68 +5996,69 @@
 	// footprint types for the tile readout, gated exactly as vanilla gates them — the
 	// exact party only with a Lookout in the retinue, the four sprite families otherwise.
 	// The sweep already knew the types and threw them away; this keeps them.
-	function announce(_state)
+	// True when _origin is the explorer's cursor standing away from the company: the hex
+	// in the middle of the readout is then the cursor's, not "your position". The sonar's
+	// rule (WorldSonar.collect): a cursor parked on the company is the company.
+	function fromCursor(_state, _origin)
 	{
 		local player = _state != null ? _state.getPlayer() : null;
 		local playerTile = player != null ? player.getTile() : null;
-		if (playerTile == null)
+		return playerTile != null && !_origin.isSameTileAs(playerTile);
+	},
+	function announce(_state)
+	{
+		local player = _state != null ? _state.getPlayer() : null;
+		local origin = ::UnseenBanner.WorldRegion.targetTile(_state);
+		if (player == null || origin == null)
 		{
 			::UnseenBanner.sendMessage("interrupt", "", "world.tracks.unavailable");
 			return;
 		}
+		// Ctrl+G's own answer, word for word, as Shift+R gives it.
+		local tiles = ::UnseenBanner.ScreenSweep.tiles(origin);
+		if (tiles == null)
+		{
+			::UnseenBanner.sendMessage("interrupt", "", "world.terrain.offscreen");
+			return;
+		}
 
-		// type -> set of hex directions it was found in, and the types on the company's
+		// type -> set of hex directions it was found in, and the types on the origin's
 		// own hex, which is a direction of its own with its own wording.
 		local dirsByType = {};
 		local hereTypes = {};
+		// Sight is the company's, wherever the origin is: the cursor sees nothing itself.
 		local radius = player.getVisionRadius();
 		local radiusSq = radius * radius;
-		local origin = player.getPos();
-		local tiles = [playerTile];
-		local visited = { [playerTile.ID] = true };
+		local eye = player.getPos();
+		local memo = ::UnseenBanner.FogView.newMemo();
 
-		// A world-unit circle is convex on the hex grid: every tile centre inside it can
-		// be reached from the player's tile through other centres inside it. That lets this
-		// breadth-first walk stop at the vision edge instead of touching the 140x140 map.
-		for( local i = 0; i < tiles.len(); i += 1 )
+		foreach( tile in tiles )
 		{
-			local tile = tiles[i];
-			local dx = tile.Pos.X - origin.X;
-			local dy = tile.Pos.Y - origin.Y;
+			local dx = tile.Pos.X - eye.X;
+			local dy = tile.Pos.Y - eye.Y;
 			if (dx * dx + dy * dy > radiusSq) continue;
 
-			// Current vision should already have discovered the tile, but keep the flag as
-			// a second, conservative fog guard during the first frame after moving/loading.
-			local tracks = tile.IsDiscovered
-				? ::UnseenBanner.WorldCursor.readFootprints(tile)
-				: [];
-			if (tracks.len() > 0)
+			// Cheapest question first: most hexes hold no prints, and only those that do
+			// need the fog's two rings of neighbours.
+			local tracks = ::UnseenBanner.WorldCursor.readFootprints(tile);
+			if (tracks.len() == 0) continue;
+			if (!::UnseenBanner.FogView.isSeen(tile, memo)) continue;
+
+			if (tile.isSameTileAs(origin))
 			{
-				if (tile.isSameTileAs(playerTile))
+				foreach( t in tracks ) hereTypes[t] <- true;
+			}
+			else
+			{
+				local dir = origin.getDirectionTo(tile);
+				if (dir >= 0 && dir < 6)
 				{
-					foreach( t in tracks ) hereTypes[t] <- true;
-				}
-				else
-				{
-					local dir = playerTile.getDirectionTo(tile);
-					if (dir >= 0 && dir < 6)
+					foreach( t in tracks )
 					{
-						foreach( t in tracks )
-						{
-							if (!(t in dirsByType)) dirsByType[t] <- {};
-							dirsByType[t][dir] <- true;
-						}
+						if (!(t in dirsByType)) dirsByType[t] <- {};
+						dirsByType[t][dir] <- true;
 					}
 				}
-			}
-
-			for( local d = 0; d < 6; d += 1 )
-			{
-				if (!tile.hasNextTile(d)) continue;
-				local next = tile.getNextTile(d);
-				if (next.ID in visited) continue;
-				visited[next.ID] <- true;
-				tiles.push(next);
 			}
 		}
 
@@ -6043,10 +6085,12 @@
 			entries += t + ":" + dirs;
 		}
 
-		// "lookout|here types|type:dirs;..." — the same shape the tile readout packs its
-		// trails in, so the companion names a party the one way it knows how.
+		// "lookout|here types|type:dirs;...|cursor" — the same shape the tile readout packs
+		// its trails in, so the companion names a party the one way it knows how. The last
+		// field is additive: "1" when the middle hex is the explorer's cursor.
 		::UnseenBanner.sendMessage("interrupt", "", "world.tracks.summary",
-			::UnseenBanner.WorldCursor.lookoutFlag() + "|" + hereList + "|" + entries);
+			::UnseenBanner.WorldCursor.lookoutFlag() + "|" + hereList + "|" + entries
+				+ "|" + (this.fromCursor(_state, origin) ? "1" : "0"));
 	},
 	function sortedKeys(_table)
 	{
@@ -6058,9 +6102,12 @@
 };
 
 // Visible-road summary. Shift+R mirrors Shift+F's strategic overview, but counts
-// discovered road hexes instead of live footprint types. The scan deliberately uses
-// the company's current vision radius and WorldSurvey.tileHasPath: the former keeps
-// "nearby" identical to the footprint readout, and the latter preserves fog of war.
+// discovered road hexes instead of live footprint types. Over the hexes the screen shows,
+// from the company or the explorer's cursor, exactly as Ctrl+G (user request, dic 2026):
+// a road is ground, and explored ground stays drawn whether or not the company can see it
+// right now, so the reach follows the camera and the zoom. It used to be the company's
+// vision circle, which ignored both and the cursor too. WorldSurvey.tileHasPath keeps the
+// fog: a road under the cloud drawn on screen is not counted.
 // Plain R remains vanilla's Factions & Relations shortcut.
 ::UnseenBanner.WorldRoads <- {
 	Key = 28, // r; plain R keeps vanilla's relations-screen toggle
@@ -6085,46 +6132,31 @@
 	},
 	function announce(_state)
 	{
-		local player = _state != null ? _state.getPlayer() : null;
-		local playerTile = player != null ? player.getTile() : null;
-		if (playerTile == null)
+		local origin = ::UnseenBanner.WorldRegion.targetTile(_state);
+		if (origin == null)
 		{
 			::UnseenBanner.sendMessage("interrupt", "", "world.roads.unavailable");
+			return;
+		}
+		// Ctrl+G's own answer, word for word: the sentence is about the view, not the
+		// readout, and says how to bring it back.
+		local tiles = ::UnseenBanner.ScreenSweep.tiles(origin);
+		if (tiles == null)
+		{
+			::UnseenBanner.sendMessage("interrupt", "", "world.terrain.offscreen");
 			return;
 		}
 
 		local counts = [0, 0, 0, 0, 0, 0];
 		local here = 0;
-		local radius = player.getVisionRadius();
-		local radiusSq = radius * radius;
-		local origin = player.getPos();
-		local tiles = [playerTile];
-		local visited = { [playerTile.ID] = true };
-
-		for( local i = 0; i < tiles.len(); i += 1 )
+		foreach( tile in tiles )
 		{
-			local tile = tiles[i];
-			local dx = tile.Pos.X - origin.X;
-			local dy = tile.Pos.Y - origin.Y;
-			if (dx * dx + dy * dy > radiusSq) continue;
-
-			if (::UnseenBanner.WorldSurvey.tileHasPath(tile, false))
+			if (!::UnseenBanner.WorldSurvey.tileHasPath(tile, false)) continue;
+			if (tile.isSameTileAs(origin)) here = 1;
+			else
 			{
-				if (tile.isSameTileAs(playerTile)) here = 1;
-				else
-				{
-					local dir = playerTile.getDirectionTo(tile);
-					if (dir >= 0 && dir < counts.len()) counts[dir] += 1;
-				}
-			}
-
-			for( local d = 0; d < 6; d += 1 )
-			{
-				if (!tile.hasNextTile(d)) continue;
-				local next = tile.getNextTile(d);
-				if (next.ID in visited) continue;
-				visited[next.ID] <- true;
-				tiles.push(next);
+				local dir = origin.getDirectionTo(tile);
+				if (dir >= 0 && dir < counts.len()) counts[dir] += 1;
 			}
 		}
 
@@ -6134,7 +6166,53 @@
 			if (d > 0) packed += ",";
 			packed += counts[d];
 		}
+		// Last and additive: "1" when the origin is the explorer's cursor, so the hex in
+		// the middle is worded as the cursor's rather than as "your position".
+		packed += "|" + (::UnseenBanner.WorldTracks.fromCursor(_state, origin) ? "1" : "0");
 		::UnseenBanner.sendMessage("interrupt", "", "world.roads.summary", packed);
+	}
+};
+
+// The hexes the screen shows right now, for the readouts that describe "what is around"
+// as far as a sighted player sees: Ctrl+G, Shift+F and Shift+R (user request, dic 2026).
+// One definition, so the three cannot disagree about where the screen ends, and so each
+// follows the camera and the zoom the same way. A hex counts when the camera says its
+// centre is inside the screen (camera.isInsideScreen, the test vanilla uses to decide
+// whether a town's animation is seen).
+//
+// Measured from an origin — the company, or the explorer's cursor while that mode is on —
+// and only while that origin is itself on screen. With the explorer on, the camera rides
+// the cursor and it always is; with it off, the camera can be left behind a march or
+// panned away with the arrows, and X brings it back. tiles() answers null then,
+// and each caller says so rather than describing ground around a hex nobody is looking at.
+::UnseenBanner.ScreenSweep <- {
+	// Safety cap on the hexes one sweep returns, should the screen test ever answer yes to
+	// the whole map. The farthest zoom shows under two thousand at 1024x768.
+	MaxTiles = 6000,
+	// The on-screen hexes reached from _origin, _origin first; null when it is off screen.
+	// Breadth first, expanding only hexes the screen shows: the screen is one convex patch
+	// of the map, so every hex on it is reached through others on it.
+	function tiles(_origin)
+	{
+		local camera = ::World.getCamera();
+		if (!camera.isInsideScreen(_origin.Pos, 0)) return null;
+
+		local tiles = [_origin];
+		local visited = { [_origin.ID] = true };
+		for( local i = 0; i < tiles.len() && tiles.len() < this.MaxTiles; i += 1 )
+		{
+			local tile = tiles[i];
+			for( local n = 0; n < 6; n += 1 )
+			{
+				if (!tile.hasNextTile(n)) continue;
+				local next = tile.getNextTile(n);
+				if (next.ID in visited) continue;
+				visited[next.ID] <- true;
+				if (!camera.isInsideScreen(next.Pos, 0)) continue;
+				tiles.push(next);
+			}
+		}
+		return tiles;
 	}
 };
 
@@ -6196,9 +6274,8 @@
 // the screen shows right now: as far as a sighted player sees, so the answer follows the
 // zoom and the camera (user request, dic 2026). It used to be a fixed six hexes, which at
 // the normal zoom reached past the top and bottom of the screen and at a far zoom covered a
-// small patch of it. A hex counts when the camera says its centre is inside the screen
-// (camera.isInsideScreen, the test vanilla uses to decide whether a town's animation is
-// seen). Explored hexes only — explored ground stays drawn on screen whether or not the
+// small patch of it. Which hexes the screen shows is ScreenSweep's to answer, shared with
+// Shift+F and Shift+R. Explored hexes only — explored ground stays drawn on screen whether or not the
 // company can see it right now, and fog is never described, only counted. Fog here is the
 // cloud drawn on screen (FogView), not the engine's per-hex flag, which runs ahead of it.
 //
@@ -6208,9 +6285,6 @@
 // dic 2026: verbosity as low as it can go).
 ::UnseenBanner.WorldTerrain <- {
 	Key = 17, // g, held with Ctrl: plain G is the route status, Shift+G the route preview
-	// Safety cap on the hexes one readout walks, should the screen test ever answer yes to
-	// the whole map. The farthest zoom shows under two thousand at 1024x768.
-	MaxTiles = 6000,
 	// Shares of a sector's explored hexes that decide its word. Config (6.5).
 	DominantShare = 0.6, // one class alone at this share or above
 	SecondShare = 0.25,  // below that, a second class this big is named with it
@@ -6314,12 +6388,9 @@
 			return;
 		}
 
-		// What the sighted player sees is measured from the company or the cursor, so the
-		// readout only makes sense while that hex is on screen. With the explorer on the
-		// camera rides the cursor and it always is; with it off, the camera can be left
-		// behind a march, and X or Shift brings it back.
-		local camera = ::World.getCamera();
-		if (!camera.isInsideScreen(origin.Pos, 0))
+		// Null when the origin itself is off screen; see ScreenSweep.
+		local tiles = ::UnseenBanner.ScreenSweep.tiles(origin);
+		if (tiles == null)
 		{
 			::UnseenBanner.sendMessage("interrupt", "", "world.terrain.offscreen");
 			return;
@@ -6329,40 +6400,21 @@
 		for( local d = 0; d < 6; d += 1 )
 			sectors.push({ total = 0, fog = 0, counts = {}, mapEnds = !origin.hasNextTile(d) });
 
-		// Breadth first from the origin, expanding only hexes the screen shows. The screen
-		// is one convex patch of the map, so every hex on it is reached through others on it.
-		local tiles = [origin];
-		local visited = { [origin.ID] = true };
 		local memo = ::UnseenBanner.FogView.newMemo();
-		for( local i = 0; i < tiles.len() && i < this.MaxTiles; i += 1 )
+		// From 1: the origin itself is in no sector.
+		for( local i = 1; i < tiles.len(); i += 1 )
 		{
 			local tile = tiles[i];
-
-			if (i > 0)
+			local dir = origin.getDirectionTo(tile);
+			if (dir < 0 || dir >= sectors.len()) continue;
+			local s = sectors[dir];
+			s.total += 1;
+			if (!::UnseenBanner.FogView.isSeen(tile, memo)) s.fog += 1;
+			else
 			{
-				local dir = origin.getDirectionTo(tile);
-				if (dir >= 0 && dir < sectors.len())
-				{
-					local s = sectors[dir];
-					s.total += 1;
-					if (!::UnseenBanner.FogView.isSeen(tile, memo)) s.fog += 1;
-					else
-					{
-						local c = this.classOf(tile.Type);
-						if (c in s.counts) s.counts[c] += 1;
-						else s.counts[c] <- 1;
-					}
-				}
-			}
-
-			for( local n = 0; n < 6; n += 1 )
-			{
-				if (!tile.hasNextTile(n)) continue;
-				local next = tile.getNextTile(n);
-				if (next.ID in visited) continue;
-				visited[next.ID] <- true;
-				if (!camera.isInsideScreen(next.Pos, 0)) continue;
-				tiles.push(next);
+				local c = this.classOf(tile.Type);
+				if (c in s.counts) s.counts[c] += 1;
+				else s.counts[c] <- 1;
 			}
 		}
 
@@ -17192,8 +17244,8 @@
 		["world"] = ["move", "march", "brake", "enter", "route", "region", "regions", "places", "parties",
 			"radar", "sonar", "tracks", "roads", "terrain", "zoom", "status", "explorer", "camp", "campdetails", "sheet",
 			"obituary", "relations", "retinue", "menu"],
-		["world.explorer"] = ["move", "recenter", "bearing", "region", "terrain", "zoom", "radar", "sonar", "list", "travel",
-			"preview", "leave"],
+		["world.explorer"] = ["move", "recenter", "bearing", "region", "terrain", "tracks", "roads", "zoom", "radar",
+			"sonar", "list", "travel", "preview", "leave"],
 		["world.survey"] = ["move", "details", "nearby", "activate", "pages", "close"],
 		["world.near"] = ["move", "deeper", "details", "back", "activate", "close"],
 		["world.regions"] = ["move", "sections", "details", "activate", "close"],

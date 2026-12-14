@@ -304,8 +304,8 @@ accident.
 | N | Inside `B` or `Shift+B`: the settlements around the focused place, measured from **it** and not from the company. Escape goes back a step, V opens a neighbour's details (see below) |
 | Shift+B | The parties currently in sight, each with the number of troops its map label shows (“Brigand Raiders, 8 strong”) and, if it is in a battle, who it is fighting; same navigation |
 | L / Shift+L | What the map sonar would ping from where it is listening, nearest first, one row per press (Shift+L goes back), each with its own short cue: settlements with how they stand with you (“Settlement, Jaderwall (Hostile)”), camps and ruins, allied and hostile parties, and battles. Works with the sonar off. V opens details, Enter travels there, Shift+Enter measures the trip |
-| Shift+F | Name who has crossed the ground currently inside the company's vision, and the directions each was found in; plain F keeps its native show/hide-tracking action |
-| Shift+R | Count the discovered road segments currently inside the company's vision and group them by direction; plain R still opens factions and relations |
+| Shift+F | Name who has crossed the ground on screen that the company can see, and the directions each was found in; plain F keeps its native show/hide-tracking action |
+| Shift+R | Count the explored road segments on screen and group them by direction; plain R still opens factions and relations |
 | Ctrl+G | The terrain around the company in the six directions, as far as the screen shows, in a few words: “North: hills. Northeast: mountains. Southeast and south: plains. Southwest and northwest: sea.” |
 | Page Up / Page Down | Zoom the map in and out (native; also numpad + and -) and say the level: “Zoom 1.5”, 1 being the normal view, with “closest” or “farthest” at either end |
 | M | Map explorer on/off (see below) |
@@ -343,7 +343,11 @@ is listened to. `Ctrl+F1` carries a switch and a cadence for each of the five �
 250, 500, 1000, 2000 or 5000 milliseconds — and all five start on, one ping a
 second, so turning the sonar on is enough to hear all of them. `L` keeps naming
 what is around even with the sonar off. Only what the company can see pings: a discovered town or camp, a party
-in sight, the same fog of war the spoken surveys respect. The camps and ruins are
+in sight, the same fog of war the spoken surveys respect. And only what is on
+screen: moving the map explorer's cursor or panning with the arrow keys brings
+things into the sonar and takes them out of it, and zooming out with `Page Down`
+makes it reach further, the way `Ctrl+G` does. Your own company is the
+exception, and keeps pinging while the explorer's cursor is away from it. The camps and ruins are
 `B`'s locations category; its landmarks — the farms and mines attached to towns —
 stay out, because there are dozens of them and the real camps would be lost among
 them.
@@ -356,7 +360,7 @@ so you can survey what is around before committing to a march:
 | Q W E / A S D | Move the cursor one hex (same directions as the company and the battlefield cursor) and read it: terrain, any road or river with the way it runs, place, parties, and each trail of footprints with the directions it runs |
 | X | Bring the cursor back to the company, read that hex the same way and keep the cursor and the view on the company as it marches, until you move the cursor again (the explorer starts this way); **Shift+X** reports the company's bearing and distance from it |
 | Z | Read the named region under the cursor and the cursor's position within it; a hex the company has never explored answers that instead |
-| Ctrl+G | The terrain around the cursor, the same way as around the company |
+| Ctrl+G, Shift+F, Shift+R | The terrain, the footprints and the roads around the cursor, the same way as around the company |
 | V | Read the cursor's tile as a list instead, one row at a time. Enter acts on the focused place or party |
 | G | Send the company to the cursor tile, with the route measured aloud; **Shift+G** measures that same trip without ordering it |
 | M | Leave the mode |
@@ -373,17 +377,19 @@ directions and stepping off it in a word.
 Footprints keep the game's own asymmetry: the family of whoever passed is always
 read, but the exact party type only if you have hired a Lookout — the same thing
 a sighted player gets from the sprite. `Shift+F` is the quick overview: it scans
-only the company's current vision circle — including night, terrain, camp and
-Lookout modifiers — and names who crossed it, with the directions each was found
-in: "Tracks: brigands to the north and southeast, and a caravan at your
-position." It groups by who passed rather than counting prints, because a count
+what is on screen and inside the company's current vision — including night,
+terrain, camp and Lookout modifiers — and names who crossed it, with the
+directions each was found in: "Tracks: brigands to the north and southeast, and a
+caravan at your position." With the map explorer on, the directions are measured
+from the cursor. It groups by who passed rather than counting prints, because a count
 cannot tell one party crossing three hexes from three parties crossing one, and
 here it is the identity that decides whether to march or to wait.
 
-`Shift+R` applies the same quick-overview pattern to roads: it scans that current
-vision circle, respects fog of war and groups discovered road hexes by direction.
-It also says whether the company is standing on a road. Plain `R` keeps opening
-the factions and relations screen.
+`Shift+R` applies the same quick-overview pattern to roads: it scans everything
+the screen shows, as `Ctrl+G` does, so it reaches farther the more you zoom out,
+respects fog of war and groups explored road hexes by direction. It also says
+whether the company is standing on a road, or the cursor with the map explorer
+on. Plain `R` keeps opening the factions and relations screen.
 
 `Ctrl+G` describes the lie of the land: the terrain in each of the six directions
 the company walks, over everything the screen shows (so it reaches farther the

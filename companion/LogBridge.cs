@@ -2682,8 +2682,10 @@ namespace TheUnseenBanner.Companion
         }
 
         /// <summary>Compose Shift+F's footprint overview: who crossed the ground in
-        /// sight, and from where. packed is "lookout|here types|type:dirs;...", the
-        /// directions being the same 0-5 hex order as every other world readout.
+        /// sight and on screen, and from where. packed is
+        /// "lookout|here types|type:dirs;...|cursor", the directions being the same 0-5
+        /// hex order as every other world readout, and cursor "1" when the middle hex is
+        /// the explorer's cursor rather than the company.
         ///
         /// It reports parties rather than a count of prints on purpose. The old count
         /// was live footprint types summed over the visible tiles, so one party crossing
@@ -2696,10 +2698,12 @@ namespace TheUnseenBanner.Companion
         /// sprite family, and the same family must not be announced twice.</summary>
         private static string ComposeTracksSummary(string packed)
         {
-            string[] fields = packed.Split('|', 3);
+            string[] fields = packed.Split('|', 4);
             bool lookout = fields.Length > 0 && fields[0] == "1";
             string hereList = fields.Length > 1 ? fields[1] : "";
             string entries = fields.Length > 2 ? fields[2] : "";
+            // The middle hex is the explorer's cursor rather than the company.
+            string hereSuffix = fields.Length > 3 && fields[3] == "1" ? ".cursor" : "";
 
             var names = new List<string>();
             var dirsByName = new Dictionary<string, List<int>>();
@@ -2743,9 +2747,10 @@ namespace TheUnseenBanner.Companion
                     d => L10n.T("world.tracks.direction." + d));
                 bool here = hereNames.Contains(name);
                 if (where.Count == 0)
-                    parts.Add(L10n.F("world.tracks.type.here", name));
+                    parts.Add(L10n.F("world.tracks.type.here" + hereSuffix, name));
                 else if (here)
-                    parts.Add(L10n.F("world.tracks.type.here_and", name, JoinWithAnd(where)));
+                    parts.Add(L10n.F("world.tracks.type.here_and" + hereSuffix, name,
+                        JoinWithAnd(where)));
                 else
                     parts.Add(L10n.F("world.tracks.type", name, JoinWithAnd(where)));
             }
@@ -2753,18 +2758,20 @@ namespace TheUnseenBanner.Companion
             return L10n.F("world.tracks.summary", JoinWithAnd(parts));
         }
 
-        /// <summary>Compose Shift+R's road overview. The packed shape and direction
-        /// order are deliberately identical to Shift+F; each directional count is one
-        /// discovered road hex inside the company's current vision circle.</summary>
+        /// <summary>Compose Shift+R's road overview. <paramref name="packed"/> is
+        /// "here|six counts|cursor", in the same direction order as Shift+F; each
+        /// directional count is one explored road hex on screen around the company or
+        /// the explorer's cursor, and cursor is "1" when the middle hex is the cursor's.</summary>
         private static string ComposeRoadsSummary(string packed)
         {
-            string[] fields = packed.Split('|', 2);
+            string[] fields = packed.Split('|', 3);
             int.TryParse(fields.Length > 0 ? fields[0] : "", out int here);
             string[] counts = fields.Length > 1 ? fields[1].Split(',') : Array.Empty<string>();
+            bool cursor = fields.Length > 2 && fields[2] == "1";
             var parts = new List<string>();
 
             if (here > 0)
-                parts.Add(L10n.T("world.roads.here"));
+                parts.Add(L10n.T(cursor ? "world.roads.here.cursor" : "world.roads.here"));
 
             for (int dir = 0; dir < ClockHours.Length && dir < counts.Length; dir++)
             {

@@ -941,7 +941,7 @@ namespace TheUnseenBanner.Companion
             ["world.radar.item.battle"] = "Battle, {0}",
             ["world.radar.item.company"] = "Your own company",
             ["world.radar.ordinal"] = "{0} of {1}.",
-            ["world.radar.empty"] = "The sonar has nothing in range.",
+            ["world.radar.empty"] = "The sonar has nothing on screen.",
             ["world.radar.company"] = "That is your own company. Press X to bring the cursor back to it.",
             ["world.survey.here"] = "At your position",
             ["world.survey.action.enemy"] = "Press Enter to engage or pursue.",
@@ -1198,30 +1198,34 @@ namespace TheUnseenBanner.Companion
             ["world.cursor.tracks.at"] = "Trails of {0} at {1} o'clock.",
             ["world.cursor.tracks.none"] = "Trails of {0}, here only.",
             ["world.cursor.trail.hour"] = "{0} o'clock",
-            // Shift+F: all currently visible trail segments grouped around the company.
-            // Squirrel sends only six direction counts; every spoken word stays here so a
-            // translation can change both the compass vocabulary and singular/plural form.
+            // Shift+F: the trails in sight and on screen, grouped around the company or
+            // the explorer's cursor. Squirrel sends party types and directions; every
+            // spoken word stays here so a translation can change the compass vocabulary.
+            // The ".cursor" forms name the middle hex when it is the cursor's.
             ["world.tracks.summary"] = "Tracks: {0}.",
             ["world.tracks.none"] = "No tracks are visible.",
             ["world.tracks.unavailable"] = "Tracks cannot be checked right now.",
             ["world.tracks.type"] = "{0} to the {1}",
             ["world.tracks.type.here"] = "{0} at your position",
             ["world.tracks.type.here_and"] = "{0} at your position and to the {1}",
+            ["world.tracks.type.here.cursor"] = "{0} on the cursor tile",
+            ["world.tracks.type.here_and.cursor"] = "{0} on the cursor tile and to the {1}",
             ["world.tracks.direction.0"] = "north",
             ["world.tracks.direction.1"] = "northeast",
             ["world.tracks.direction.2"] = "southeast",
             ["world.tracks.direction.3"] = "south",
             ["world.tracks.direction.4"] = "southwest",
             ["world.tracks.direction.5"] = "northwest",
-            // Shift+R: discovered road hexes in the same current-vision sweep used by
-            // Shift+F. Counts say "segments" rather than "roads", because connected
-            // road tiles are parts of one network, not separate roads.
+            // Shift+R: explored road hexes on screen, around the company or the explorer's
+            // cursor, as Ctrl+G sweeps them. Counts say "segments" rather than "roads",
+            // because connected road tiles are parts of one network, not separate roads.
             ["world.roads.summary"] = "{0}.",
             ["world.roads.none"] = "No roads are visible.",
             ["world.roads.unavailable"] = "Roads cannot be checked right now.",
             ["world.roads.one"] = "1 road segment to the {0}",
             ["world.roads.many"] = "{0} road segments to the {1}",
             ["world.roads.here"] = "a road at your position",
+            ["world.roads.here.cursor"] = "a road on the cursor tile",
             // Z: position of the company, or of the active map cursor, relative to
             // the centre tile where the game anchors the region's printed name.
             ["world.region.unavailable"] = "No named region here.",
@@ -1655,7 +1659,7 @@ namespace TheUnseenBanner.Companion
             // sectors with the same label are merged here. Kept as short as it can be (user
             // decision, dic 2026): a direction and a word or two, nothing else.
             ["world.terrain.unavailable"] = "Terrain cannot be read right now.",
-            ["world.terrain.offscreen"] = "The company is not on screen. X or Shift brings the view back.",
+            ["world.terrain.offscreen"] = "The company is not on screen. X brings the view back.",
             ["world.terrain.all"] = "All around: {0}.",
             ["world.terrain.part"] = "{0}: {1}.",
             ["world.terrain.dirs.two"] = "{0} and {1}",
@@ -1835,8 +1839,8 @@ namespace TheUnseenBanner.Companion
             ["help.world.parties"] = "Shift plus B lists the parties in sight.",
             ["help.world.radar"] = "L names what the map sonar is hearing, nearest first; Shift plus L walks back towards you. V reads the details of the one you are on, and Enter travels to it.",
             ["help.world.sonar"] = "Ctrl plus S turns the map sonar on and off.",
-            ["help.world.tracks"] = "Shift plus F names who has crossed the ground in sight, and from which directions.",
-            ["help.world.roads"] = "Shift plus R counts the visible road segments in each direction.",
+            ["help.world.tracks"] = "Shift plus F names who has crossed the ground in sight on screen, and from which directions.",
+            ["help.world.roads"] = "Shift plus R counts the road segments on screen in each direction.",
             ["help.world.terrain"] = "Ctrl plus G describes the terrain on screen around the company, in six directions.",
             ["help.world.zoom"] = "Page Up and Page Down zoom the map in and out and say the zoom level, 1 being the normal view; X returns to it.",
             ["help.world.status"] = "F2 opens company status and wounded brothers, including repair and healing times.",
@@ -1853,6 +1857,8 @@ namespace TheUnseenBanner.Companion
             ["help.world.explorer.bearing"] = "Shift plus X reads the cursor's distance and direction from the company.",
             ["help.world.explorer.region"] = "Z reads the cursor's position within its named region.",
             ["help.world.explorer.terrain"] = "Ctrl plus G describes the terrain on screen around the cursor, in six directions.",
+            ["help.world.explorer.tracks"] = "Shift plus F names who has crossed the ground in sight on screen, and from which directions of the cursor.",
+            ["help.world.explorer.roads"] = "Shift plus R counts the road segments on screen in each direction from the cursor.",
             ["help.world.explorer.zoom"] = "Page Up and Page Down zoom the map in and out and say the zoom level, 1 being the normal view; X returns to it.",
             ["help.world.explorer.radar"] = "L names what the sonar is hearing from the cursor, nearest first; Shift plus L walks back. V reads the details of the one you are on, and Enter travels there.",
             ["help.world.explorer.sonar"] = "Ctrl plus S turns the map sonar on and off.",

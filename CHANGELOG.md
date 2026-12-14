@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+### On the map: the sonar hears what is on screen
+
+The map sonar now pings only what a sighted player would see on screen. Walk
+the map explorer's cursor with `Q`, `W`, `E`, `A`, `S` or `D`, or pan the view
+with the arrow keys, and towns, camps, parties and battles start pinging as
+they come into view and fall silent as they leave it. The zoom counts too: pull
+the view back with `Page Down` and the sonar reaches further; bring it closer
+and it covers less. Before, it reached a fixed distance, which at the normal
+zoom took in things well past the top and bottom of the screen.
+
+Your own company is the one exception: while the map explorer's cursor is away
+from it, it keeps pinging wherever it is, so you never lose track of where you
+left it. `L` follows the same rule and names only what is on screen. If
+panning or zooming changes what is in view, it starts again from there.
+
+### On the map: Shift+F and Shift+R cover the screen, like Ctrl+G
+
+`Shift+R` now counts the roads over everything the screen shows, as `Ctrl+G`
+does with the terrain, so it reaches farther the more you zoom out. `Shift+F`
+names the footprints on screen that the company can see. With the map explorer
+on, both are measured from the cursor instead of the company, and a road or a
+trail on the cursor's own hex is said to be on the cursor tile. If the view has
+been left behind and the company is not on screen, both say so, as `Ctrl+G`
+does; `X` brings it back.
+
+`Shift+F` could also name footprints at the very edge of sight that were still
+under the drawn fog. It now stops where the fog begins, as the rest of the map
+readouts do.
+
 ### Fixed: G stopped moving after a turn ended with a skill selected
 
 If a brother's turn ended with a skill still selected, without using or
