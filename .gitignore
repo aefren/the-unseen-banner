@@ -10,6 +10,10 @@ tools/
 # Documentación de diseño interna (se mantiene en local, fuera de GitHub)
 docs/
 
+# Guías internas para los agentes de código (se mantienen en local, fuera de GitHub)
+CLAUDE.md
+AGENTS.md
+
 # Artefactos de build
 build/
 dist/
