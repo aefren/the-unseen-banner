@@ -2,7 +2,7 @@
 
 **An accessibility mod for blind players of *Battle Brothers*.**
 
-**Version 1.3**
+**Version 1.7**
 
 *Battle Brothers* is a turn-based tactical RPG where you lead a medieval
 mercenary company: hire and equip fighters, take contracts across an open world
@@ -67,20 +67,22 @@ before starting a serious campaign:
   and ambitions are offered through this same screen, so taking, tracking and
   turning them in works end to end.
 - ✅ **Tactical combat.** The most complete part: tile cursor with terrain,
-  height, enemy zone of control and what a step there would cost in action
-  points and fatigue, occupants, corpses and ground items, skills with valid
+  height, enemy zone of control, fire, miasma or smoke on the hex and what a
+  step there would cost in action points and fatigue, with the full tile
+  tooltip on demand; occupants, corpses and ground items, skills with valid
   targets, hit chance and its reasons, who an area attack or a stray shot would
   reach, spoken combat log, brother status, turn order, enemy and ally cycling,
-  character sheet with in-battle equipment changes, retreat dialogs, and a
-  result screen where loot can be taken piece by piece.
+  character sheet, an inventory to equip, store, exchange or drop items with
+  their action point cost, retreat dialogs, and a result screen where loot can
+  be taken piece by piece and stash items given back to make room.
 - ✅ **Before the battle**: the encounter report, the native engage/retreat
   actions and formation editing are keyboard-driven.
 - ✅ **World map**: directional movement, arrivals, camping, the map explorer
   cursor with travel-to-tile, road, river and footprint reading, a summary of who
-  has crossed the ground in sight and of the road segments in it, the nearby
+  has crossed the ground on screen and of the road segments on it, the nearby
   survey of settlements, locations, landmarks, contract objectives and visible
   parties, and a company readout covering day and time, brothers, crowns, wages,
-  food and what the ground costs in rations, the active contract with its
+  food and how long it lasts on the current ground, the active contract with its
   objectives, and the current ambition. Every march is measured before it is
   walked — length, road, rivers, the areas and towns it crosses, an estimated
   time, the nearest hostile beside it and whether the food outlasts it — and the
@@ -99,7 +101,8 @@ before starting a serious campaign:
   unpaid or hungry and what tomorrow will cost if nothing changes.
 - ✅ **Settlements**: the town screen as a list of buildings, situations and
   contracts, plus accessible market, recruitment, tavern, temple, taxidermist,
-  harbor, training hall and arena.
+  harbor, training hall and arena. Shops say how much room is left in the
+  stash, and the company status can be checked without leaving them.
 - ✅ **Company management**: the character screen — sheet, equipped items,
   backpack, stash, perks and formation — including both halves of a level up
   (attribute increases and perks), renaming, dismissing a brother, inventory and
@@ -126,8 +129,9 @@ before starting a serious campaign:
   into a single sound. `Ctrl+F1` opens a tutorial that plays each cue on its own,
   and chooses whether the cursor answers with sounds, speech, or both.
 - 🧪 **World-map sonar**: settlements, camps and ruins, allied and hostile
-  parties each ping from where they lie, with a switch and a cadence of their
-  own in `Ctrl+F1` (see the world map section below).
+  parties and battles each ping from where they lie, as far as the screen
+  shows, with a switch and a cadence of their own in `Ctrl+F1` (see the world
+  map section below).
 - ⏭️ **Still to come**: priorities for a crowded map sonar, a beacon for the
   destination, and later key remapping. The map already gives direction and
   distance in words, and the fixed keys below cover the complete playable loop.
@@ -298,7 +302,7 @@ accident.
 | V | The same hex as a navigable list: terrain, roads and rivers, place, parties and trails, one row at a time, with Enter on a place or party |
 | Z | Read the named region and the company's position within it — for example, “East of Glaucious Domain” |
 | Shift+Z | The regions you have explored, as a list: what each one is known to hold, how much of it has been walked and which way the rest of it lies. V or Enter opens a region's known places, Page Down/Page Up switch between land and sea, Shift+Z closes |
-| F2 | Two categories, switched with Page Down/Page Up. **Company status** has day and time, brothers, crowns with daily wages and days covered, food, supplies with total repair time, medicine with total healing time and cost, what the ground the company is standing on costs in rations when it costs more than flat ground, active contract with objectives, and ambition; Enter cancels the focused contract or ambition after its native confirmation. **Wounded brothers** lists each affected man with missing health, light-wound recovery and every temporary injury's remaining day or day range |
+| F2 | Two categories, switched with Page Down/Page Up. **Company status** has day and time, brothers, crowns with daily wages and days covered, food with what the company eats a day on the ground it stands on and how many days it lasts there, supplies with total repair time, medicine with total healing time and cost, how much more that ground makes the company eat when it costs more than flat ground, active contract with objectives, and ambition; Enter cancels the focused contract or ambition after its native confirmation. **Wounded brothers** lists each affected man with missing health, light-wound recovery and every temporary injury's remaining day or day range |
 | F1 | The keys that work right here (see above); **Ctrl+F1** opens the mod options and the sound tutorial |
 | B | Known places, in four categories: settlements, locations, landmarks and the objectives your contracts point at. Every row includes the place's position within its named region; a settlement row also names its owning faction and how that faction stands with you. Page Down/Page Up switch category, V opens details (V or Escape closes them), N opens what lies around the focused place, Enter travels there or enters, Shift+Enter measures the trip without ordering it, B closes |
 | N | Inside `B` or `Shift+B`: the settlements around the focused place, measured from **it** and not from the company. Escape goes back a step, V opens a neighbour's details (see below) |
@@ -564,25 +568,31 @@ survey honours that gate, exactly as the game does.
 | **Arena** | Opens as it does for a mouse; when it refuses (night, cooldown, another contract, no stash room) the reason is spoken instead of nothing happening |
 | **Barber** | Not described. It only changes a man's sprite — no cost, no effect in play — so there is nothing to read out; the mod says so instead of staying silent |
 
-In the market, each purchase or sale reports the new balance and free stash
-slots out of total capacity. **F2** opens company status and wounded brothers
-for review. Enter repeats a row.
-F2 or Escape returns to the same item, comparison, action or sale confirmation.
+**Item rows** in the market and in the character screen give what the tooltip
+gives — "Condition 52 of 80", the ammunition left, how much food there is and
+how long it keeps, "Spoils in 3 days" — so an item can be judged without
+opening it. Stash rows also say when an item is marked for repair or cannot be
+sold, and what you paid for it when the game recorded the price. In the market,
+trade goods add the profit or loss of selling them in this town: "Profit if
+sold here: 120 crowns".
 
-In both the market and C/I, entering **Stash** with Page Up or Page Down
-announces free space first. Home repeats it on the commands row. Only items
-matching the current filter count toward the spoken item number.
+**Stash space.** Entering the stash with Page Up or Page Down, in the market or
+the character screen, first says how many of its slots are free. Home on the
+commands row repeats it, and in the market every purchase and sale says it
+along with your new balance. Only the items that match the current filter are
+numbered, and the commands row stays on top without a number.
 
-Rows report condition, remaining ammunition and food quantity and shelf life
-where applicable. The company stash also flags items marked for repair and
-items that cannot be sold. When the game recorded a purchase price, you hear
-it in the stash. For trade goods the market also gives the profit or loss
-you would make by selling here.
+**F2 inside a shop** opens the company status and the wounded brothers as a
+read-only list — food, supplies, crowns, injuries — so they can be checked
+without leaving the trade. Page Down/Page Up switch between the two, Enter
+repeats a row, and F2 or Escape returns to the same item, comparison, action or
+sale confirmation you left.
 
 ### Character screen (C / I)
 
 The same screen in battle and on the world map, as a navigable list — but with
-different depth in each.
+different depth in each. In battle only `C` opens it, since `I` opens the
+active brother's inventory there (see Tactical combat); `I` still closes it.
 
 **On the world map**, Page Down and Page Up move between six sections:
 
@@ -702,11 +712,17 @@ sweep stays fast:
 
 - **Height**, relative to the active brother — "one level higher" — and silence
   when you are level with it. High ground is hit chance and reach in this game.
-- **Zone of control**, when enemies hold the tile: standing there means each of
-  them gets a free attack the moment you walk away.
+- **Zone of control**, when enemies hold a tile you can see: standing there
+  means each of them gets a free attack the moment you walk away.
 - **What walking there costs** in action points and fatigue, or that it is out of
   reach this turn, or that there is no path at all. These are the game's own
   numbers, from the same navigator the mouse hover prices its path with.
+
+Fire, miasma or smoke on a hex you can see comes before all of it, since
+standing in them is the first thing to know. `Alt+V` reads the rest of what the
+mouse tooltip says about the hex: its height, what crossing it costs, whether it
+hides whoever stands in it from sight at a distance, whether it is a retreat
+edge, and what the terrain does to those on it.
 
 With a **targeted skill armed**, the hit chance leads the tile readout and leads
 it alone — "62 percent to hit" before the ground, the unit and everything else on
@@ -729,10 +745,17 @@ shields can be found. Ground items are the live `tile.Items` collection shown as
 icons by the game; armour retained inside a corpse for the post-battle loot roll
 is not described as something that can be picked up during combat.
 
-To recover one during battle, first move the active brother onto its hex and press
-`P`. Up/Down chooses an item and Enter sends that exact instance through the
-game's native ground-to-backpack action. Its Action Point cost, Quick Hands, free
-bag space and every ordinary inventory restriction are therefore unchanged.
+**The active brother's inventory (P / I).** `P` and `I` open one list with three
+pages — equipment, backpack and the ground under him — `P` on the ground and `I`
+on his equipment, with Page Down/Page Up turning the pages. To pick something
+up, first move him onto its hex. `V` reads the item on the row and `T` his
+action points and fatigue. Enter on a row lists what the game allows with that
+item there: equip it, move it to the backpack, exchange it with an item in a bag
+slot, or drop it on the ground. Up/Down walk those choices, each with its cost —
+"Equip Arming Sword. 4 action points. Enter to confirm." — and Enter confirms.
+Every action goes through the game's own inventory rules, so action points,
+Quick Hands, free bag space and every ordinary restriction are unchanged.
+Escape steps back, `I` closes the list and `P` jumps to the ground page.
 
 Every unit you do not command — enemies, hired sellswords, war dogs — reports its
 own movement as it happens: "Brigand Raider with Short Sword moves 3 tiles toward
@@ -793,18 +816,19 @@ in the real game.
   - Recruitment, tavern, temple, the taxidermist's crafting, the harbor's
     passage by ship and the training hall's paid lessons.
 - **Phase 3 — Tactical combat.** Spoken combat log; tile cursor with terrain,
-  occupants, corpses, recoverable ground items, height, zone of control and the
-  cost of walking there; keyboard pickup from the active brother's tile;
+  occupants, corpses, recoverable ground items, height, zone of control, tile
+  effects and the cost of walking there, with the full tile tooltip on demand;
+  the active brother's inventory, to equip, store, exchange or drop items;
   enemy and ally cycling; skills with valid targets, hit chance and its reasons, and who an
   area attack or a stray shot would reach; on-demand
   readouts; adjacency by clock direction; turn and round announcements;
   in-battle equipment changes; retreat and confirmation dialogs; result screen
-  with per-item looting.
+  with per-item looting and stash items given back to the pile.
 - **Phase 4 — World map.** Directional movement and arrivals; camping; the
   perception-safe survey of places, contract objectives and parties; the company
   and objectives readout, with abandoning an ambition; the map explorer cursor
   with travel-to-tile, roads, rivers and footprints; summaries of who crossed the
-  ground in sight and of the roads in it; threats announced again as they close
+  ground on screen and of the roads on it; threats announced again as they close
   in, and battles between other parties; keyboard entry into settlements and the
   town screen; measured routes for every march and for trips not yet ordered;
   named regions, the list of those explored with their fog of war, and the towns
@@ -821,7 +845,6 @@ in the real game.
   company creation still leaves unsaid.
 - **A keyboard-navigation review** for any event whose focus the generic event
   screen does not cover.
-- Refresh the settlement contract list immediately after accepting a contract.
 - **The map sonar's priorities**: when the map is crowded, threats should be
   heard first and the least important pings should give way.
 - **A beacon for the destination**: a ping of its own for the place the company
@@ -839,8 +862,6 @@ has been tested on a clean installation and its new behavior verified by ear.
 
 ### Known limitations
 
-- Accepting a contract does not rebuild the town's contract list; leaving the
-  settlement and entering again refreshes it.
 - A campaign saved without a map seed cannot have one reconstructed. Its pause
   menu explicitly reports the seed as unavailable and does not copy anything.
 - The mod is verified on the Steam build of the game.

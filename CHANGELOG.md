@@ -1,34 +1,109 @@
 # Changelog
 
-## Unreleased
+## 1.7
 
-### Tactical inventory and loot
+Version 1.7 puts the company's gear within reach. In battle, `P` and `I` open
+an inventory where a brother can equip, store, exchange or drop his items, each
+action with its action point cost, and the loot screen can give items back from
+a full stash. Item rows now say their condition, ammunition and how long food
+keeps, trade goods say whether they sell at a profit in this town, and every
+trade says how much room is left in the stash. `Alt+V` reads the combat
+cursor's hex in full. On the world map the sonar, `Shift+F` and `Shift+R` cover
+what is on screen, `X` makes the map explorer follow the company, `Shift` no
+longer resets the zoom, and food is counted by the ground you march on. Saves
+remain compatible with 1.6.
 
-- P and I open the active brother's ground items and equipment. Page through
-  equipment, backpack and ground to equip, store, exchange or drop items.
-  Each action announces its action point cost before confirmation.
-- The results list now includes the company stash. Move items back to the
-  loot pile to make room. Leaving with returned items asks for confirmation.
+### In battle: an inventory at hand, with P and I
 
-### Inventory and backpack
+`P` used to list only what lay under the active brother, and it could do one
+thing with it: put it in his backpack. Now `P` and `I` open one list with three
+pages: equipment, backpack and ground. `P` opens it on the ground and `I` on his
+equipment; `Page Up` and `Page Down` turn the pages. `V` reads the item you are
+on, and `T` gives his action points and fatigue.
 
-- In C/I and shops, stash numbering counts only the filtered items. The
-  commands row stays at the top and has no item number.
-- Inventory and market rows give exact condition, ammunition and food shelf
-  life. Stash rows flag pending repairs and sale restrictions. Trade goods
-  with a recorded purchase price include the potential profit or loss in town.
-- Shift+A reads all unlocked bag slots in combat, including empty ones.
+`Enter` on a row lists what the game allows with that item: equip it, move it
+to the backpack, exchange it with an item in a bag slot, or drop it on the
+ground. Each choice says its cost before you take it, "Equip Arming Sword. 4
+action points. Enter to confirm.", and `Enter` again confirms. Swapping a broken
+weapon for the spare in the bag, dropping a shield or taking something from the
+ground with a full bag no longer needs the mouse. `Escape` steps back, and `I`
+closes the list.
 
-### Tactical terrain, provisions and market status
+Since `I` now opens this inventory in battle, only `C` opens the character
+sheet there.
 
-- The combat cursor announces visible tile effects first. Alt+V gives the full
-  tile report, including terrain modifiers, concealment and retreat edges.
-- F2 and daily warnings account for the current terrain's food cost. Travel
-  warnings estimate consumption separately for each leg of the route.
-- Entering Stash in C/I or the market announces free slots and capacity.
-  Home repeats the count. Purchases and sales also report remaining space.
-  F2 opens a read-only company status list in shops. F2 or Escape restores
-  the previous focus.
+### In battle: give back loot from a full stash
+
+The screen after a battle could only take loot, so a full stash meant leaving
+better items behind. Its list now includes the company stash. `Page Up` and
+`Page Down` jump between the results, the statistics, the loot and the stash,
+and `Enter` on a stash item moves it back to the loot pile to make room, saying
+how many stash slots are now free. If you leave with items from your stash
+still in the pile, you are asked first, since they would be lost: Cancel is
+selected, and `Down` then `Enter` leaves them behind.
+
+### In battle: the whole hex, with Alt+V
+
+The combat cursor named a hex's terrain and nothing else, while the mouse
+tooltip also gives its height, what it costs to cross, whether it hides whoever
+stands in it, whether it is a retreat edge and what the terrain does to those
+on it. `Alt+V` now reads all of that for the cursor's hex.
+
+Fire, miasma or smoke on a hex you can see now comes first in the normal
+readout, since standing in them is the thing to know first. Zone of control is
+no longer reported on hexes you cannot see.
+
+### In battle: every bag slot, with Shift+A
+
+`Shift+A` read only a unit's first two bag slots and missed the extra ones that
+Bags and Belts unlocks. It now reads every unlocked slot, empty ones included.
+
+### Fixed: G stopped moving after a turn ended with a skill selected
+
+If a brother's turn ended with a skill still selected, without using or
+cancelling it, `G` stopped walking the brothers who came after him, without a
+word. If the next brother had that same skill, `G` could even use it on the
+cursor tile. Now `G` walks unless the brother whose turn it is has a skill
+selected, and it says so when the selected skill can't be used right now.
+
+### In the stash and the market: what each item is
+
+Item rows in the stash and the market used to give an item's condition as a
+percentage. They now give what the tooltip gives: "Condition 52 of 80", the
+ammunition left, and how long food keeps, "Spoils in 3 days". Stash rows also
+say when an item is marked for repair or cannot be sold, and what you paid for
+it when the game recorded the price. In the market, trade goods add the profit
+or loss of selling them in this town, "Profit if sold here: 120 crowns", which
+used to take a `V` on every row.
+
+The stash counted its commands row as the first item, so the first real item
+was "2 of" and the total was one too high. Now only the items that match the
+current filter are numbered, and the commands row stays at the top without a
+number.
+
+### In the stash and the market: how much room is left
+
+Buying and selling gave no sign of how full the stash was until a purchase
+failed. Now entering the stash with `Page Up` or `Page Down`, in the character
+screen or the market, first says how many of its slots are free. `Home` on the
+commands row repeats it, and every purchase and sale says it along with your
+new balance.
+
+### In the market: the company's status with F2
+
+`F2` now works inside a shop. It opens the company status and the wounded
+brothers, with food, supplies and crowns, as a list you can read without
+leaving the trade. `F2` or `Escape` brings you back to the same item or
+confirmation you left.
+
+### On the map: food counts the ground you march on
+
+`F2` and the daily warning used to divide your food by the plain daily cost,
+but the company eats more on some ground, so on hills or in the desert they
+promised days you did not have. They now use what the company eats on the
+ground it stands on, rounded as the game's own provisions tooltip does: "Food:
+120. Daily use here: 15." The warning before a journey also counts each stretch
+of the route by its own terrain, where you have seen it.
 
 ### On the map: the sonar hears what is on screen
 
@@ -59,14 +134,6 @@ does; `X` brings it back.
 under the drawn fog. It now stops where the fog begins, as the rest of the map
 readouts do.
 
-### Fixed: G stopped moving after a turn ended with a skill selected
-
-If a brother's turn ended with a skill still selected, without using or
-cancelling it, `G` stopped walking the brothers who came after him, without a
-word. If the next brother had that same skill, `G` could even use it on the
-cursor tile. Now `G` walks unless the brother whose turn it is has a skill
-selected, and it says so when the selected skill can't be used right now.
-
 ### On the map: X follows the company, and Shift keeps your zoom
 
 With the map explorer on, `X` now does more than bring the cursor back to the
@@ -78,6 +145,12 @@ following the company.
 Pressing `Shift` on the map no longer resets the zoom. Every combination with
 `Shift`, such as `Shift+B` or `Shift+F`, used to undo the zoom you had chosen
 with `Page Up` and `Page Down`. `X` still brings the normal zoom back.
+
+### Installing over 1.6
+
+Run `install.bat` from this release; it replaces the files installed by 1.6.
+Saved games are never touched, and `uninstall.bat` still leaves the game as it
+came.
 
 ## 1.6
 
