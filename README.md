@@ -196,10 +196,12 @@ that stole the focus:
   Brothers reporting that mods are loaded — Modern Hooks, MSU and this one.
   Expected, and the price of any mod: confirm it and carry on.
 
-Windows may also warn about running a file downloaded from the internet
-("Windows protected your PC"). These scripts are not signed, so that warning is
-normal for this kind of release; choose the option to run it anyway if you trust
-the download.
+Windows may also warn, once, about running a file downloaded from the internet:
+an "Open File – Security Warning" saying the publisher could not be verified,
+or "Windows protected your PC". These scripts are not signed, so that warning is
+normal for this kind of release; choose **Run** (or the option to run it anyway)
+if you trust the download. It comes before the administrator prompt, and the
+installer makes sure it never appears when the game starts the companion.
 
 ### If the voice does not start with the game
 
