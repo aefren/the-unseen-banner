@@ -76,6 +76,36 @@ install from dist\, or rebuild it in place with 'dotnet build -c Debug' inside c
         Write-Ok ("Installed " + $zip.Name + " into data\.")
     }
 
+    # The game starts the companion itself: the link first, the marker zip that
+    # lets the mod open it second, so a failure in between never leaves the mod
+    # opening a link Windows does not know. Neither is essential - the launcher
+    # below still starts both - so a failure here is a warning, not an abort.
+    $autostart = $false
+    try {
+        # A release unzipped from a download carries the internet mark on every
+        # file, and an exe with that mark can raise a security prompt when the
+        # shell starts it - in front of the game, taking the focus, on every
+        # launch. The player ran this installer on purpose; clear the mark on
+        # the companion's own folder so the game can start it quietly.
+        try { Get-ChildItem -LiteralPath (Split-Path $companion -Parent) -Recurse -File | Unblock-File }
+        catch { Write-Warn ("Could not clear the download mark on the companion: " + $_.Exception.Message) }
+
+        Register-CompanionLink -CompanionExe $companion
+        Write-AutostartZip -DataFolder $data | Out-Null
+        $installed += $Script:AutostartZipName
+        $autostart = $true
+        Write-Ok ("Installed " + $Script:AutostartZipName + " into data\, so the game starts the companion by itself.")
+    }
+    catch {
+        Write-Warn ("Could not set up the companion to start with the game: " + $_.Exception.Message)
+        Write-Warn "Use the launcher below instead."
+        # Never one without the other: a marker left from an earlier install, or
+        # half-written now, would have the mod open a link that may be gone.
+        $marker = Join-Path $data $Script:AutostartZipName
+        try { if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker -Force } } catch {}
+        try { Remove-CompanionLink | Out-Null } catch {}
+    }
+
     Write-Manifest -GameFolder $game -Files $installed
 
     # The companion app is the voice, resolved and version-checked above; it stays
@@ -84,13 +114,26 @@ install from dist\, or rebuild it in place with 'dotnet build -c Debug' inside c
     $launcher = Write-Launcher -Root $Root -CompanionExe $companion
     Write-Ok "Wrote the launcher: $launcher"
     Write-Host ""
-    Write-Host "SUCCESS. With your screen reader running, start the game with:"
-    Write-Host "  $launcher"
-    Write-Host ""
-    Write-Host "It starts the companion app (the voice) and then the game through Steam."
-    Write-Host "You can also start them separately, in any order: run"
-    Write-Host "  $companion"
-    Write-Host "and launch Battle Brothers as you normally do."
+    if ($autostart) {
+        Write-Host "SUCCESS. With your screen reader running, start Battle Brothers from Steam"
+        Write-Host "as you normally do. The game starts the companion app (the voice) by itself"
+        Write-Host "once its main menu loads."
+        Write-Host ""
+        Write-Host "Keep this folder where it is: the game starts the companion from here."
+        Write-Host "If you move it, run install.bat again from the new place."
+        Write-Host ""
+        Write-Host "If you ever hear nothing, start the game with:"
+        Write-Host "  $launcher"
+    }
+    else {
+        Write-Host "SUCCESS. With your screen reader running, start the game with:"
+        Write-Host "  $launcher"
+        Write-Host ""
+        Write-Host "It starts the companion app (the voice) and then the game through Steam."
+        Write-Host "You can also start them separately, in any order: run"
+        Write-Host "  $companion"
+        Write-Host "and launch Battle Brothers as you normally do."
+    }
 }
 catch {
     Write-Host ""

@@ -3,6 +3,12 @@
 const string ModName = "The Unseen Banner";
 const string ModVersion = "1.7.0";
 
+// Set when the game itself started this process. install.bat registers the
+// unseenbanner: link with this flag in its command, and the mod opens that link
+// as soon as its interface is up, so a player who starts Battle Brothers from
+// Steam gets the voice without any launcher.
+bool fromGame = args.Any(a => string.Equals(a, "--from-game", StringComparison.OrdinalIgnoreCase));
+
 // One companion per desktop session. Each instance waits for the game on its own, so
 // a launcher run twice - the game slow to appear, Steam stuck on a dialog nobody can
 // see - left several waiting, and all of them woke when the game finally started and
@@ -13,6 +19,12 @@ const string ModVersion = "1.7.0";
 using var instanceLock = new Mutex(true, @"Local\TheUnseenBanner.Companion", out bool firstInstance);
 if (!firstInstance)
 {
+    // The game asks for the companion on every launch, including the ones that
+    // came through play-unseen-banner.bat, which started it a moment earlier. That
+    // one is already speaking; saying so would greet every such launch with a
+    // sentence about nothing.
+    if (fromGame) return;
+
     // A blind player who launches again hears nothing new otherwise, and cannot
     // look for a window to learn that the voice is already there.
     L10n.Init(L10n.DefaultLanguage);
@@ -24,6 +36,12 @@ if (!firstInstance)
     Speech.Shutdown();
     return;
 }
+
+// The link is registered with Windows, so anything can open it: a page in a
+// browser, a shortcut. When the game asks, the game is running by definition;
+// when it is not, nobody asked for the voice. Checked before Diagnostics.Init so a
+// stray start does not overwrite the log of the last real session.
+if (fromGame && !GameWatch.IsRunning()) return;
 
 // Before any other line, because there is no console to print to and everything
 // written before the redirect is written to nowhere.
@@ -47,7 +65,10 @@ string logPath = Path.Combine(
     Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
     "Battle Brothers", "log.html");
 using var bridgeCts = new CancellationTokenSource();
-LogBridge.Watch(logPath, bridgeCts.Token);
+// Started by the game, the companion comes up after the mod has already begun to
+// speak, so it reads this session's log from the top: the game empties log.html
+// when it starts, and nothing in it predates this launch.
+LogBridge.Watch(logPath, bridgeCts.Token, fromStart: fromGame);
 Console.WriteLine($"[LogBridge] Watching {logPath}");
 
 // The game is the switch now. Nobody can press Enter in a window that does not

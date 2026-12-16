@@ -28,21 +28,27 @@ namespace TheUnseenBanner.Companion
         /// own.</summary>
         private const int RouteFields = 11;
 
-        internal static void Watch(string path, CancellationToken token)
+        /// <param name="fromStart">Read the file from its first byte instead of its
+        /// end. Only safe when the log is known to hold this session alone, which is
+        /// the case when the game itself started the companion.</param>
+        internal static void Watch(string path, CancellationToken token, bool fromStart = false)
         {
-            new Thread(() => Run(path, token)) { IsBackground = true }.Start();
+            new Thread(() => Run(path, token, fromStart)) { IsBackground = true }.Start();
         }
 
-        private static void Run(string path, CancellationToken token)
+        private static void Run(string path, CancellationToken token, bool fromStart)
         {
             long position = 0;
             try
             {
-                if (File.Exists(path))
+                if (!fromStart && File.Exists(path))
                 {
                     using var initial = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
                     // Start at end-of-file: we only want events from now on, not
                     // the whole session's history replayed on companion startup.
+                    // A companion started before the game reads the previous
+                    // session's log here, and the truncation check below takes it
+                    // back to the top once the game rewrites the file.
                     position = initial.Length;
                 }
             }

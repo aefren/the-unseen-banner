@@ -10,9 +10,11 @@ namespace TheUnseenBanner.Companion;
 /// instances tailing the same log and saying everything twice.
 ///
 /// There is no parent-child relationship to lean on: play.bat starts the two side by
-/// side, and in a release install the player starts the companion by hand and the game
-/// through Steam, in whichever order they please. So the game is found by process name
-/// and simply watched.
+/// side, a player may start the companion by hand and the game through Steam in
+/// whichever order they please, and even when the game starts the companion itself
+/// (the unseenbanner: link, see Program.cs) it does so through the Windows shell,
+/// which leaves no handle to wait on. So the game is found by process name and simply
+/// watched.
 ///
 /// Polled rather than waited on with a process handle, which is the duller choice and
 /// the right one here: a launcher that hands off to another executable, a game started
@@ -38,7 +40,9 @@ internal static class GameWatch
     /// read as the player quitting.</summary>
     private const int MissesBeforeExit = 2;
 
-    private static bool IsRunning()
+    /// <summary>Whether any of the game's processes is up right now. Also asked once
+    /// at startup by a companion the game is supposed to have started.</summary>
+    internal static bool IsRunning()
     {
         foreach (string name in Names)
         {

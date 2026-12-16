@@ -16,6 +16,8 @@ echo == Removing mod zips from data/ ==
 if exist "%GAME%\data\mod_modern_hooks-0.6.0.zip" del "%GAME%\data\mod_modern_hooks-0.6.0.zip"
 if exist "%GAME%\data\mod_msu-1.9.0.zip" del "%GAME%\data\mod_msu-1.9.0.zip"
 if exist "%GAME%\data\mod_unseen_banner.zip" del "%GAME%\data\mod_unseen_banner.zip"
+rem dev_install.bat never writes this one; install.bat does, if it was pointed here.
+if exist "%GAME%\data\mod_unseen_banner_autostart.zip" del "%GAME%\data\mod_unseen_banner_autostart.zip"
 
 echo == Removing bb-launcher + Coherent development DLL from win32/ ==
 if exist "%GAME%\win32\bb-launcher-steam.exe" del "%GAME%\win32\bb-launcher-steam.exe"

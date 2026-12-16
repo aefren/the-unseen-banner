@@ -5,7 +5,9 @@
 # dev_uninstall_mod.bat: the only sanctioned way of touching a game folder.
 # Everything they write into the game is a mod zip inside data\, and the
 # uninstaller removes exactly what the manifest says was written -- nothing
-# else is created, patched or deleted.
+# else is created, patched or deleted. Outside the game folder they also
+# register the unseenbanner: link (see Register-CompanionLink), which the
+# uninstaller removes too.
 
 $ErrorActionPreference = 'Stop'
 
@@ -23,6 +25,22 @@ $Script:GameExeRel   = 'win32\BattleBrothers.exe'
 # player may move or delete) so the uninstaller always knows what the installer
 # actually copied, and never removes a Modern Hooks / MSU that was already there.
 $Script:ManifestPath = Join-Path $env:LOCALAPPDATA 'TheUnseenBanner\install-manifest.txt'
+
+# The game starts the companion itself by opening this link (the mod's
+# JSConnection.startCompanion), so the player can launch Battle Brothers from
+# Steam and still get the voice. Registered under HKLM rather than HKCU because
+# install.bat always runs elevated, and when a standard user types an
+# administrator's password into the UAC prompt, HKCU is that administrator's
+# hive: the link would exist for the wrong account, while the marker zip in the
+# game folder would tell the mod it is safe to open. HKLM holds for every account.
+$Script:LinkUrl     = 'unseenbanner://start'
+$Script:LinkSubKey  = 'SOFTWARE\Classes\unseenbanner'
+
+# The marker zip: one preload script that hands the mod the link above. Written
+# by the installer, never shipped in mods\, so it exists only where the link was
+# registered (an unregistered link makes Windows pop a dialog; see the mod).
+$Script:AutostartZipName = 'mod_unseen_banner_autostart.zip'
+$Script:AutostartEntry   = 'scripts/!mods_preload/mod_unseen_banner_autostart.nut'
 
 function Test-GameFolder {
     param([string]$Path)
@@ -175,6 +193,9 @@ function Remove-Manifest {
 # A one-click launcher with the resolved game path baked in, written next to the
 # installer. Steam's rungameid URL is used rather than the exe so the game starts
 # exactly as it does from the library (Steam running, overlay, cloud saves).
+# Since the game starts the companion by itself it is the fallback, kept for the
+# install where the link could not be registered or does not fire; the companion
+# the game asks for then sees this one running and stays quiet.
 function Write-Launcher {
     param([string]$Root, [string]$CompanionExe)
     $path = Join-Path $Root 'play-unseen-banner.bat'
@@ -186,5 +207,59 @@ function Write-Launcher {
         ('start "" "steam://rungameid/' + $Script:SteamAppId + '"')
     )
     Set-Content -LiteralPath $path -Value $lines -Encoding ASCII
+    return $path
+}
+
+# The unseenbanner: link: opening it runs the companion with --from-game, which
+# tells it the game asked (it then exits quietly if a companion is already up,
+# and reads this session's log from the top). The key is ours alone, so it is
+# rewritten whole: a reinstall from another folder points it at the new copy.
+function Register-CompanionLink {
+    param([string]$CompanionExe)
+    $hklm = [Microsoft.Win32.Registry]::LocalMachine
+    $hklm.DeleteSubKeyTree($Script:LinkSubKey, $false)
+    $key = $hklm.CreateSubKey($Script:LinkSubKey)
+    try {
+        $key.SetValue('', 'URL:The Unseen Banner companion')
+        $key.SetValue('URL Protocol', '')
+        $icon = $key.CreateSubKey('DefaultIcon')
+        try { $icon.SetValue('', '"' + $CompanionExe + '",0') } finally { $icon.Close() }
+        $command = $key.CreateSubKey('shell\open\command')
+        try { $command.SetValue('', '"' + $CompanionExe + '" --from-game "%1"') } finally { $command.Close() }
+    }
+    finally { $key.Close() }
+}
+
+# Returns $true when there was a link to remove.
+function Remove-CompanionLink {
+    $hklm = [Microsoft.Win32.Registry]::LocalMachine
+    $existing = $hklm.OpenSubKey($Script:LinkSubKey)
+    if (-not $existing) { return $false }
+    $existing.Close()
+    $hklm.DeleteSubKeyTree($Script:LinkSubKey, $false)
+    return $true
+}
+
+# The marker zip, written straight into the game's data\ folder. Its one preload
+# script defines the global the mod looks for before opening the link.
+function Write-AutostartZip {
+    param([string]$DataFolder)
+    Add-Type -AssemblyName System.IO.Compression
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $path = Join-Path $DataFolder $Script:AutostartZipName
+    if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
+    $script = (@(
+        "// Written by The Unseen Banner's install.bat; uninstall.bat removes it.",
+        "// Its only job is to tell the mod that this link starts the companion app",
+        "// and that Windows knows it, so the game can bring the voice up by itself.",
+        ('::UnseenBannerCompanionLink <- "' + $Script:LinkUrl + '";')
+    ) -join "`n") + "`n"
+    $zip = [IO.Compression.ZipFile]::Open($path, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        $entry = $zip.CreateEntry($Script:AutostartEntry)
+        $writer = New-Object IO.StreamWriter($entry.Open(), (New-Object Text.UTF8Encoding($false)))
+        try { $writer.Write($script) } finally { $writer.Close() }
+    }
+    finally { $zip.Dispose() }
     return $path
 }

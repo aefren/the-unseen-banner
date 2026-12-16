@@ -337,17 +337,50 @@
 
 // JS -> Squirrel bridge for the smoke test: the injected JS registers a fake
 // screen named UnseenBannerConnection and calls onJSLoaded() once connected.
+// It is also where the game starts the companion app (see startCompanion).
 ::UnseenBanner.JSConnection = {
 	m = {
-		JSHandle = null
+		JSHandle = null,
+		CompanionAsked = false
 	},
 	function connect()
 	{
 		this.m.JSHandle = ::UI.connect("UnseenBannerConnection", this);
+		// The JS answers from inside UI.connect: onJSLoaded runs before the handle
+		// above is assigned, so asking from there alone found it null and asked
+		// nothing. Ask again here, now that it exists; the flag keeps it to once.
+		this.startCompanion();
 	},
 	function onJSLoaded()
 	{
 		::logInfo("UnseenBanner: injected JS is alive and reached Squirrel (JS -> SQ round-trip OK).");
+		this.startCompanion();
+	},
+	// The companion is a separate program, and without it nothing is spoken. install.bat
+	// registers a link with Windows that starts it, and drops a second, tiny zip into
+	// data\ whose only content is a preload script defining ::UnseenBannerCompanionLink:
+	// the link itself. The game opens it through its own openURL, which goes to the
+	// Windows shell, so starting Battle Brothers from Steam brings the voice up too.
+	//
+	// The global is the proof that the link is registered. Without it this asks
+	// nothing: Windows answers a link it does not know with a dialog offering to look
+	// for an app in the Store, which would take the focus from a blind player on every
+	// launch of a copy installed by hand. Once per game process; a companion that is
+	// already running (play-unseen-banner.bat, or started by hand) exits on its own.
+	function startCompanion()
+	{
+		if (this.m.CompanionAsked || this.m.JSHandle == null) return;
+		this.m.CompanionAsked = true;
+		local link = ::getroottable().rawin("UnseenBannerCompanionLink")
+			? ::getroottable().rawget("UnseenBannerCompanionLink") : null;
+		if (typeof link != "string" || link == "")
+		{
+			// Said once in the log, so a silent start can be told apart from a failed one.
+			::logInfo("UnseenBanner: no companion link installed (mod_unseen_banner_autostart.zip); the game does not start the companion.");
+			return;
+		}
+		::logInfo("UnseenBanner: asking Windows to start the companion app (" + link + ").");
+		this.m.JSHandle.asyncCall("openLink", link);
 	}
 };
 

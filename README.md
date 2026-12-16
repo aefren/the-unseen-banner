@@ -168,13 +168,17 @@ there. Your saves are never touched.
 2. Run **`install.bat`**. It finds Battle Brothers in your Steam libraries and
    installs the mod. If it cannot find the game, it asks you to paste the full
    path to the game folder — the one that contains `data` and `win32`.
-3. Start your screen reader, then run **`play-unseen-banner.bat`**, which the
-   installer writes next to `install.bat`. It starts the companion app (the
-   voice) and then the game through Steam.
+3. Start your screen reader, then start **Battle Brothers from Steam** as you
+   normally do. The game starts the companion app (the voice) by itself as its
+   main menu loads, and the companion closes when you quit the game.
+
+Keep the release folder where you unzipped it: the game starts the companion
+from there. If you move it, run `install.bat` again from the new place.
 
 To remove the mod, run **`uninstall.bat`**. It deletes the mod files it
-installed and leaves the game as it was. Modern Hooks and MSU are only removed
-if the installer was the one that added them, so other mods keep working.
+installed, and the link that lets the game start the companion, and leaves the
+game as it was. Modern Hooks and MSU are only removed if the installer was the
+one that added them, so other mods keep working.
 
 ### Two prompts you will get, and what they mean
 
@@ -197,14 +201,21 @@ Windows may also warn about running a file downloaded from the internet
 normal for this kind of release; choose the option to run it anyway if you trust
 the download.
 
-### Starting the two pieces separately
+### If the voice does not start with the game
 
-`play-unseen-banner.bat` is a convenience, not a requirement. The companion app
-(`TheUnseenBanner.Companion.exe`, inside the `companion` folder of this release)
-is a separate process from the game: it reads what the mod emits and speaks it.
-You can start it before or after the game, and launch Battle Brothers however
-you normally do. On startup you will hear a confirmation through your screen
-reader.
+The companion app (`TheUnseenBanner.Companion.exe`, inside the `companion`
+folder of this release) is a separate process from the game: it reads what the
+mod emits and speaks it. On startup you will hear a confirmation through your
+screen reader. If you start the game and hear nothing, you can start the two
+yourself:
+
+- run **`play-unseen-banner.bat`**, which the installer writes next to
+  `install.bat`: it starts the companion and then the game through Steam; or
+- start the companion yourself, before or after the game, and launch Battle
+  Brothers however you normally do.
+
+Either way only one voice speaks: when the game asks for the companion and one
+is already running, the new one closes without a word.
 
 If your screen reader or Tolk fail, the companion degrades to silence without
 bringing the game down.

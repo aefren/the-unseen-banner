@@ -13,6 +13,16 @@ UnseenBannerConnection.prototype.onConnection = function (_handle)
 	SQ.call(this.mSQHandle, "onJSLoaded");
 };
 
+// Squirrel decides whether and what to open (JSConnection.startCompanion); this only
+// reaches the engine's openURL, which hands the link to the Windows shell. Called
+// directly rather than through the global openURL() of screens.js, so it does not
+// depend on that helper keeping its name.
+UnseenBannerConnection.prototype.openLink = function (_url)
+{
+	if (typeof _url !== "string" || _url.length === 0) return;
+	engine.call("openURL", _url);
+};
+
 UnseenBannerConnection.prototype.onDisconnection = function ()
 {
 	this.mSQHandle = null;

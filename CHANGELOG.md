@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Start the game from Steam, and the voice comes with it
+
+The companion app no longer needs a launcher. After running `install.bat`,
+start Battle Brothers from Steam as you would any other game: the game starts
+the companion by itself as its main menu loads, so you hear the mod's
+confirmation and the first menu without opening anything else, and the
+companion closes when you quit. `play-unseen-banner.bat` still works, and
+starting the companion by hand still works; only one voice speaks either way.
+
 ## 1.7
 
 Version 1.7 puts the company's gear within reach. In battle, `P` and `I` open

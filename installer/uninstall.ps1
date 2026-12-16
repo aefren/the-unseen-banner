@@ -18,7 +18,7 @@ try {
     else {
         Write-Step "No installation record found. Looking for the game..."
         $game = Resolve-GameFolder
-        $files = @('mod_unseen_banner.zip')
+        $files = @('mod_unseen_banner.zip', $Script:AutostartZipName)
         Write-Ok "Found the game at: $game"
         Write-Warn "Modern Hooks and MSU will be left in place; they may belong to other mods."
     }
@@ -34,6 +34,10 @@ try {
         }
     }
     if ($removed -eq 0) { Write-Ok "Nothing left to remove; the game folder is already clean." }
+
+    # Removed whether or not the manifest mentions it: an install from a release
+    # before this link existed has no record of it, and the key is ours alone.
+    if (Remove-CompanionLink) { Write-Ok "Removed the link that let the game start the companion." }
 
     $launcher = Join-Path $Root 'play-unseen-banner.bat'
     if (Test-Path -LiteralPath $launcher) {
