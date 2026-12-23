@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 1.8
+
+### Allies in turn order
+
+`Tab` now recognises allies controlled by the game. Caravan guards and
+friendly troops no longer sound like enemies in the turn order.
 
 ### Map zoom
 
@@ -16,7 +21,7 @@ Misses and follow-up damage reports stay in the queue.
 
 The cursor, unit inspection, enemy lists, turn order and movement announcements
 now identify visible champions by reading the game's champion badge before
-their name.
+their name. This announcement still needs an in-game check with NVDA.
 
 ### Start the game from Steam, and the voice comes with it
 
@@ -26,6 +31,12 @@ the companion by itself as its main menu loads, so you hear the mod's
 confirmation and the first menu without opening anything else, and the
 companion closes when you quit. `play-unseen-banner.bat` still works, and
 starting the companion by hand still works; only one voice speaks either way.
+
+### Installation on Windows
+
+If Windows shows a security warning for downloaded files, the installer and
+uninstaller now avoid triggering it a second time when requesting administrator
+access. The separate User Account Control prompt still appears.
 
 ## 1.7
 

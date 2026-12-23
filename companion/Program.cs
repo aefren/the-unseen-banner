@@ -1,7 +1,7 @@
 ﻿using TheUnseenBanner.Companion;
 
 const string ModName = "The Unseen Banner";
-const string ModVersion = "1.7.0";
+const string ModVersion = "1.8.0";
 
 // Set when the game itself started this process. install.bat registers the
 // unseenbanner: link with this flag in its command, and the mod opens that link

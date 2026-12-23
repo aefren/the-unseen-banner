@@ -2,7 +2,7 @@
 
 **An accessibility mod for blind players of *Battle Brothers*.**
 
-**Version 1.7**
+**Version 1.8**
 
 *Battle Brothers* is a turn-based tactical RPG where you lead a medieval
 mercenary company: hire and equip fighters, take contracts across an open world
@@ -159,9 +159,13 @@ are documented below, and so is what is still to come.
 
 ## Installation
 
-The installer is the only thing that touches your game folder, it only ever
-writes mod files into `data\`, and the uninstaller removes exactly what it put
-there. Your saves are never touched.
+Download [TheUnseenBanner-1.8.0.zip](https://github.com/aefren/the-unseen-banner/releases/download/v1.8.0/TheUnseenBanner-1.8.0.zip)
+for the installer, mod and companion.
+
+**Upgrading from 1.7?** Close the game and the old companion, then follow
+the steps below with `TheUnseenBanner-1.8.0.zip`. Run the new installer even
+if you already have the mod. It tells the game where to find the companion
+so you can launch directly from Steam. Your saved games are untouched.
 
 1. Unzip this release anywhere you like — your Downloads folder is fine. Do not
    put it inside the game folder.
@@ -662,7 +666,7 @@ the button.
 | P / I | Open ground items under the active brother (P) or equipment (I). Page Down/Page Up cycle equipment, backpack and ground. Up/Down or Home/End select a row. V reads the item and T reports action points and fatigue. Enter opens actions, Up/Down reads costs and Enter confirms. Escape backs out, I closes |
 | T | Active brother's live resources: action points and fatigue |
 | Shift+T | Unit under the cursor: whether it is acting now, has finished its turn or acts in N turns, plus current/maximum fatigue |
-| Tab | Turn order for the round; each enemy is named with the weapon it carries |
+| Tab | Read the remaining turn order. Caravan guards and other friendly troops count as allies. Enemies are named with their weapons |
 | B | Visible enemies sorted by distance, with range and each enemy's equipped weapon |
 | Shift+B | Enemies adjacent to the cursor tile, each with its equipped weapon and clock direction (would I be surrounded if I moved there?) |
 | Ctrl+B | Allies adjacent to the cursor tile, each with its equipped weapon and clock direction; the active man is left out |
@@ -858,6 +862,8 @@ in the real game.
 
 ### Pending
 
+- Verify with NVDA that a visible champion's name is announced with the
+  “Champion” prefix during a real battle.
 - Verify a real taxidermist craft and the river wording if a river can be found;
   both paths are implemented but could not be reproduced for the final audit.
 - **Name the banner by its emblem** rather than by its number, the one thing
@@ -876,8 +882,7 @@ in the real game.
   cursor answers with and whether the combat log reads the rolls, and the sonar's
   sound settings live in `companion/sonar.json` next to the executable.
 
-Releases are published through **GitHub Releases** after the downloadable zip
-has been tested on a clean installation and its new behavior verified by ear.
+Releases and their notes are available on [GitHub Releases](https://github.com/aefren/the-unseen-banner/releases).
 
 ### Known limitations
 
