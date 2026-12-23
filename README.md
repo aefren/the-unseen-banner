@@ -311,7 +311,7 @@ accident.
 | Enter | Enter the settlement or location the company is standing on, or engage a hostile party at contact range. On a party you will not fight, picked from a list, the company marches to where it stands now, without following it; **Ctrl+Enter** attacks a party you are allied with, which breaks that alliance, except while a contract is active |
 | G | What is left of the march under way: where the company is going, how far is left and roughly how long. It answers at any point of a journey |
 | Shift+G | Measure a trip without ordering it — to the place or party a list has focused, or to the map explorer's cursor |
-| X | The hex the company stands on, in one breath: terrain, any road or river and the way it runs, then each trail of footprints crossing it and the directions it runs. The quick version of V, meant to be tapped between marching steps. It also centres the map on the company at the normal zoom |
+| X | The hex the company stands on, in one breath: terrain, any road or river and the way it runs, then each trail of footprints crossing it and the directions it runs. The quick version of V, meant to be tapped between marching steps. It also centres the map on the company at the current zoom |
 | V | The same hex as a navigable list: terrain, roads and rivers, place, parties and trails, one row at a time, with Enter on a place or party |
 | Z | Read the named region and the company's position within it — for example, “East of Glaucious Domain” |
 | Shift+Z | The regions you have explored, as a list: what each one is known to hold, how much of it has been walked and which way the rest of it lies. V or Enter opens a region's known places, Page Down/Page Up switch between land and sea, Shift+Z closes |
@@ -375,7 +375,7 @@ so you can survey what is around before committing to a march:
 | Key | Action |
 |---|---|
 | Q W E / A S D | Move the cursor one hex (same directions as the company and the battlefield cursor) and read it: terrain, any road or river with the way it runs, place, parties, and each trail of footprints with the directions it runs |
-| X | Bring the cursor back to the company, read that hex the same way and keep the cursor and the view on the company as it marches, until you move the cursor again (the explorer starts this way); **Shift+X** reports the company's bearing and distance from it |
+| X | Centre the cursor and camera on the company at the current zoom, read its hex and follow it as it marches until you move the cursor again. **Shift+X** reports the company's bearing and distance from the cursor |
 | Z | Read the named region under the cursor and the cursor's position within it; a hex the company has never explored answers that instead |
 | Ctrl+G, Shift+F, Shift+R | The terrain, the footprints and the roads around the cursor, the same way as around the company |
 | V | Read the cursor's tile as a list instead, one row at a time. Enter acts on the focused place or party |
@@ -672,6 +672,10 @@ the button.
 | Space | Wait turn (native) |
 | F1 | The keys that work right here (see above); **Ctrl+F1** opens the mod options and the sound tutorial |
 
+When a visible enemy is a champion, you hear “Champion” before their name
+as you move the cursor, cycle enemies, inspect a unit or review the enemy list
+and turn order. Movement announcements use the same wording.
+
 Whenever these controls focus a visible ally or enemy, the tactical sonar starts
 alongside the spoken tile readout. The unit's own ten cues combine five timing
 patterns with two musical identities; the hex it is standing on, and the state it
@@ -778,8 +782,10 @@ nearest unit on the other side, with *toward* or *away
 from* according to whether the move closed or opened that distance. The game
 itself logs only what a unit does when it arrives, so an advancing line used to be
 silent until it struck. Units hidden from you neither report nor are named, and
-these lines share the combat log's queue, so any cursor key clears a backlog when a
-whole warband moves at once.
+these lines share the combat log's queue. Moving the cursor clears the backlog.
+
+When an attack lands, the hit announcement interrupts speech and clears pending
+messages. Misses, damage, injuries and deaths wait their turn in the queue.
 
 ### Before and after the battle
 
@@ -894,8 +900,8 @@ Squirrel hooks (read the game state)  →  bridge (tail of log.html)  →  C# co
 
 The bridge writes one JSON line per message (`UB_MSG:{...}`) from a single point
 in the mod; the companion tails the log and parses it. There are two speech
-channels: an *interrupt* one (last wins) for focus and cursor, and a *FIFO queue*
-(nothing dropped) for combat events. A third, pure-audio `sonar` channel bypasses
+channels: an *interrupt* one (last wins) for focus, cursor and successful attacks,
+and a *FIFO queue* for other combat events. A third, pure-audio `sonar` channel bypasses
 Tolk and drives the companion's positional tactical synthesizer.
 
 The bulk of the code lives in:

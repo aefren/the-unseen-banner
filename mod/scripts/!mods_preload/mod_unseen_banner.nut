@@ -5496,7 +5496,7 @@
 		// already on. Shift is ignored here for the same reason — a bearing to itself.
 		if (!this.m.Active && _code == this.RecenterKey)
 		{
-			::UnseenBanner.WorldZoom.resetView();
+			this.centerCameraOnCompany();
 			this.announceHere();
 			return;
 		}
@@ -5571,6 +5571,12 @@
 		this.m.Tile = this.m.Tile.getNextTile(_dir);
 		this.announceTile("world.cursor.tile");
 	},
+	// X centres the view at the current zoom, with or without the explorer.
+	function centerCameraOnCompany()
+	{
+		local player = ::World.State.getPlayer();
+		if (player != null) ::World.getCamera().setPos(player.getPos());
+	},
 	function recenter()
 	{
 		local player = ::World.State.getPlayer();
@@ -5579,9 +5585,7 @@
 		this.m.Tile = player.getTile();
 		// And it stays with the company from here on, until the cursor is moved again.
 		this.m.Follow = true;
-		// The camera rides the cursor, so it is already coming home with it; the zoom goes
-		// back to normal as well, which is what Shift does in vanilla (user request).
-		::UnseenBanner.WorldZoom.resetView();
+		this.centerCameraOnCompany();
 		this.announceTile("world.cursor.recentered", true);
 	},
 	// Shift+X: how far the cursor has wandered and in which direction, without reading the
@@ -6513,9 +6517,6 @@
 	// level is spoken once, on the release. This is the fallback for a release that never
 	// arrives: quiet time after the last press before speaking anyway. Config (6.5).
 	SettleSeconds = 0.6,
-	// The zoom Enter returns to in vanilla (and Shift, which no longer reaches the game),
-	// and X with it here.
-	NormalZoom = 1.0,
 	m = {
 		Pending = false,
 		LastPress = 0.0,
@@ -6551,15 +6552,6 @@
 		if (!this.m.Pending || _now - this.m.LastPress < this.SettleSeconds) return;
 		this.m.Pending = false;
 		this.announce();
-	},
-	// X: what vanilla's Shift did - the normal zoom, and the camera on the company. With
-	// the explorer on, its per-frame pin then follows the cursor X has just brought home.
-	function resetView()
-	{
-		local camera = ::World.getCamera();
-		camera.Zoom = this.NormalZoom;
-		local player = ::World.State.getPlayer();
-		if (player != null) camera.setPos(player.getPos());
 	},
 	// Packed as tenths of the zoom; the limit, "near" or "far", rides in detalle.
 	function announce()
@@ -11614,6 +11606,15 @@
 		}
 		return _shift && (_code in this.InspectKeys);
 	},
+	// Call only for actors already in sight. Use the game's localized badge,
+	// independent of the unit's class, personal name or equipment.
+	ChampionID = "racial.champion",
+	function visibleActorName(_actor)
+	{
+		local badge = _actor.getSkills().getSkillByID(this.ChampionID);
+		local name = _actor.getName();
+		return badge != null && !badge.isHidden() ? badge.getName() + ", " + name : name;
+	},
 	// Only the main-hand slot identifies the weapon currently presented by the
 	// unit. Shields, nets and accessories must not turn an unarmed enemy into a
 	// falsely armed one. The returned name is game-owned localized text.
@@ -12165,10 +12166,10 @@
 			local e = tile.getEntity();
 			if (e != null && !e.isHiddenToPlayer())
 			{
-				name = e.getName();
 				if (::isKindOf(e, "actor"))
 				{
 					actor = e;
+					name = this.visibleActorName(e);
 					if (_active != null && e.getID() == _active.getID())
 						kind = "self";
 					else if (e.isPlayerControlled() || e.isAlliedWithPlayer())
@@ -12191,6 +12192,7 @@
 					// Cover or scenery on the tile — worth calling out (it affects
 					// line of sight and defence) but it is not a combatant.
 					kind = "object";
+					name = e.getName();
 				}
 			}
 		}
@@ -12377,14 +12379,14 @@
 			return;
 		}
 
-		local name = e.getName();
 		if (e.isHiddenToPlayer())
 		{
 			// Discovered before but not currently in sight: name only, no live stats.
-			::UnseenBanner.sendMessage("interrupt", name, "combat.inspect", "sight", "");
+			::UnseenBanner.sendMessage("interrupt", e.getName(), "combat.inspect", "sight", "");
 			return;
 		}
 
+		local name = this.visibleActorName(e);
 		local kind = "enemy";
 		if (_active != null && e.getID() == _active.getID()) kind = "self";
 		else if (e.isPlayerControlled() || e.isAlliedWithPlayer()) kind = "ally";
@@ -12415,7 +12417,8 @@
 		local ses = e.getSkills().query(::Const.SkillType.StatusEffect | ::Const.SkillType.TemporaryInjury, false, true);
 		foreach( s in ses )
 		{
-			if (s == null) continue;
+			// V already read the badge in the name. Keep it in Shift+F and Shift+V.
+			if (s == null || s.getID() == this.ChampionID) continue;
 			if (ec > 0) effects += "\n";
 			effects += s.getName();
 			ec += 1;
@@ -12757,7 +12760,7 @@
 			&& !actor.isPlayerControlled() && !actor.isAlliedWithPlayer();
 		local weapon = enemy ? this.weaponName(actor) : "";
 		local fatigue = "" + actor.getFatigue() + "|" + actor.getFatigueMax();
-		::UnseenBanner.sendMessage("interrupt", actor.getName(),
+		::UnseenBanner.sendMessage("interrupt", this.visibleActorName(actor),
 			"combat.inspect.turn", this.timing(actor), fatigue,
 			null, null, null, null, null, null, null, null,
 			weapon != "" ? weapon : null);
@@ -12825,9 +12828,10 @@
 		local weapon = kind == "enemy" ? this.weaponName(actor) : "";
 
 		local items = [];
-		items.push(this.inspectItem("combat.inspect.menu.screen", actor.getName(), weapon));
+		local name = this.visibleActorName(actor);
+		items.push(this.inspectItem("combat.inspect.menu.screen", name, weapon));
 		items.push(this.inspectItem("combat.inspect.header." + kind,
-			actor.getName(), "" + actor.getLevel(), weapon));
+			name, "" + actor.getLevel(), weapon));
 
 		local when = this.timing(actor);
 		if (when == "now")
@@ -13038,9 +13042,9 @@
 
 // Combat log (phase 3.1). The tactical event log is the funnel every combat
 // line already flows through as fully rendered, localized text ("X uses Y and
-// hits Z", deaths, morale, round starts...). We forward each line on the queue
-// channel — the FIFO lesson from F&H1: combat lines must all be spoken, in
-// order, nothing dropped. The category lets the companion shorten the standard
+// hits Z", deaths, morale, round starts...). Successful attacks interrupt;
+// their damage and other follow-up lines stay in order on the queue.
+// The category lets the companion shorten the standard
 // Chance/Rolled suffix without reconstructing the rest of the rendered line.
 // No JS: the text is already in Squirrel, so this reads it at the source instead
 // of re-scraping the DOM. BBCode color tags are stripped by TextCleaner there.
@@ -13054,7 +13058,11 @@
 		// valor tells the companion whether to keep the Chance/Rolled suffix
 		// (Ctrl+F1 > hit rolls). The suffix is cut there, where it is already parsed,
 		// rather than here: the rendered line is not ours to re-tokenise.
-		::UnseenBanner.sendMessage("queue", _text, "combat.log",
+		// Vanilla uses the same wording for direct and diverted hits, even
+		// without a roll. A miss that clips a shield says "has hit" instead.
+		local uses = _text.find(" uses ");
+		local hit = uses != null && _text.find(" and hits ", uses + 6) != null;
+		::UnseenBanner.sendMessage(hit ? "interrupt" : "queue", _text, "combat.log",
 			::UnseenBanner.Options.areRollsShown() ? "" : "norolls");
 	}
 	// Whitespace-only check without a regex dependency (plain Squirrel).
@@ -13192,7 +13200,7 @@
 		local dir = "";
 		if (bestDistance < before) dir = "toward";
 		else if (bestDistance > before) dir = "away";
-		return { name = best.getName(), dir = dir };
+		return { name = ::UnseenBanner.TileCursor.visibleActorName(best), dir = dir };
 	},
 	// One pass per frame over what is moving right now, which is nothing at all for
 	// most of a battle. It watches the tile the unit stands on, because the engine
@@ -13250,7 +13258,7 @@
 		if (to == null || actor.isHiddenToPlayer() || tiles <= 0) return;
 
 		local ref = this.reference(actor, _rec.from, to);
-		::UnseenBanner.sendMessage("queue", actor.getName(), "combat.move.unit",
+		::UnseenBanner.sendMessage("queue", ::UnseenBanner.TileCursor.visibleActorName(actor), "combat.move.unit",
 			::UnseenBanner.TileCursor.weaponName(actor),
 			"" + tiles + "|" + (ref != null ? ref.dir : "")
 				+ "|" + (ref != null ? ref.name : ""));
@@ -13752,7 +13760,7 @@
 			else if (e.isPlayerControlled() || e.isAlliedWithPlayer()) tag = "a";
 
 			if (count > 0) text += "\n";
-			text += tag + e.getName();
+			text += tag + ::UnseenBanner.TileCursor.visibleActorName(e);
 			if (tag == "e") text += "\t" + ::UnseenBanner.TileCursor.weaponName(e);
 			count += 1;
 		}
@@ -13797,7 +13805,7 @@
 		for (local i = 0; i < scored.len(); i += 1)
 		{
 			if (i > 0) text += "\n";
-			text += scored[i].d + "\t" + scored[i].e.getName() + "\t"
+			text += scored[i].d + "\t" + ::UnseenBanner.TileCursor.visibleActorName(scored[i].e) + "\t"
 				+ ::UnseenBanner.TileCursor.weaponName(scored[i].e);
 		}
 
@@ -13823,7 +13831,7 @@
 			if (e == null || !e.isAlive() || e.isHiddenToPlayer() || e.getTile() == null) continue;
 			if (tile.getDistanceTo(e.getTile()) != 1) continue;
 			enemies.push({
-				name = e.getName(),
+				name = ::UnseenBanner.TileCursor.visibleActorName(e),
 				weapon = ::UnseenBanner.TileCursor.weaponName(e),
 				dir = tile.getDirectionTo(e.getTile())
 			});
@@ -20235,8 +20243,8 @@ foreach (context, rows in ::UnseenBanner.KeyHelp.Contexts)
 		// Shift on its own is vanilla's "normal zoom, camera on the company", fired on its
 		// press (world_state, case 96 beside Enter's 39). Shift is half of most of the mod's
 		// combinations, so every Shift+B, Shift+F or Shift+X threw away the zoom the player
-		// had just chosen with Page Up and Page Down (user request, dic 2026). X does that
-		// reset on purpose. Both states consumed: vanilla binds nothing else to a bare Shift
+		// had just chosen with Page Up and Page Down (user request, dic 2026).
+		// Both states consumed: vanilla binds nothing else to a bare Shift
 		// here, and MSU's world keybinds bind none at all.
 		if (code == 96) return true;
 

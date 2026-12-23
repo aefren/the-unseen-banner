@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Map zoom
+
+Pressing X centres the view on your company and keeps your current zoom,
+whether the map explorer is on or off.
+
+### Combat speech
+
+Successful attacks now interrupt speech so you hear each hit immediately.
+Misses and follow-up damage reports stay in the queue.
+
+### Champions in battle
+
+The cursor, unit inspection, enemy lists, turn order and movement announcements
+now identify visible champions by reading the game's champion badge before
+their name.
+
 ### Start the game from Steam, and the voice comes with it
 
 The companion app no longer needs a launcher. After running `install.bat`,
