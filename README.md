@@ -20,16 +20,25 @@ It is the third mod in an accessibility series, after *Fear & Hunger 1* and
 
 ---
 
-## Language: English only
+## Language: English and Spanish
 
-**This mod supports Battle Brothers in English, and nothing else.**
+**This mod supports Battle Brothers in English, and ships a neutral Spanish
+translation in `companion/lang/es.lang`.**
 
 Everything the mod speaks is either text the game itself rendered — item names,
 contract objectives, tooltips, combat log lines — or a short framing phrase of
 its own. Both sides are English here: the mod is written, tested and verified
 by ear against the game set to English.
 
-Running the game in another language is not supported. The game's own text
+**Spanish.** `companion/lang/es.lang` has every phrase of the mod in neutral
+Spanish, following the glossary of the unofficial Battle Brothers Spanish
+translation. The companion picks it by itself when the game's log shows that
+translation pack loaded (`mod_battle_brothers_es`); `--lang <code>` and the
+`UNSEEN_BANNER_LANG` environment variable override the choice, and English is
+the fallback. The Spanish file is the contributor's to test and to keep working
+across updates.
+
+Running the game in any other language is not supported. The game's own text
 would come through in that language while every framing word stays English, and
 the readouts have only ever been verified in English, so nothing about that
 mixture is guaranteed to work.
@@ -148,7 +157,8 @@ are documented below, and so is what is still to come.
 ## Requirements
 
 - **Battle Brothers** on **Steam**, **set to English** (the base game is not
-  included).
+  included). The Spanish translation loads over Rosetta with the game still in
+  English.
 - **Windows**.
 - **A screen reader**: **NVDA** (recommended) or a system **SAPI** voice.
 - Nothing else to install: the companion app is self-contained (no .NET runtime
