@@ -1,7 +1,16 @@
-﻿using TheUnseenBanner.Companion;
+﻿using System.Text.RegularExpressions;
+using TheUnseenBanner.Companion;
 
 const string ModName = "The Unseen Banner";
 const string ModVersion = "1.8.0";
+
+// Explicit flag, then UNSEEN_BANNER_LANG, then the language of the installed
+// translation pack read from the game's log, then English. Resolved once so the
+// already-running branch and the normal start always agree.
+string logPath = Path.Combine(
+    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+    "Battle Brothers", "log.html");
+string language = ResolveLanguage(args, logPath);
 
 // Set when the game itself started this process. install.bat registers the
 // unseenbanner: link with this flag in its command, and the mod opens that link
@@ -27,7 +36,7 @@ if (!firstInstance)
 
     // A blind player who launches again hears nothing new otherwise, and cannot
     // look for a window to learn that the voice is already there.
-    L10n.Init(L10n.DefaultLanguage);
+    L10n.Init(language);
     Speech.Init();
     Speech.Speak(L10n.T("companion.already_running"));
     // NVDA speaks in its own process, but a SAPI fallback speaks in ours and stops
@@ -47,8 +56,7 @@ if (fromGame && !GameWatch.IsRunning()) return;
 // written before the redirect is written to nowhere.
 Diagnostics.Init(ModVersion);
 
-// TODO: let the player choose the language; "en" for now. Not on the roadmap yet.
-L10n.Init(L10n.DefaultLanguage);
+L10n.Init(language);
 
 Console.WriteLine($"{ModName} companion — v{ModVersion}");
 Console.WriteLine("Loading Tolk...");
@@ -61,9 +69,6 @@ WorldSonar.Init(sonarConfig);
 Speech.Init();
 Speech.Speak(L10n.F("companion.loaded", ModVersion));
 
-string logPath = Path.Combine(
-    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-    "Battle Brothers", "log.html");
 using var bridgeCts = new CancellationTokenSource();
 // Started by the game, the companion comes up after the mod has already begun to
 // speak, so it reads this session's log from the top: the game empties log.html
@@ -82,3 +87,62 @@ WorldSonar.Shutdown();
 CombatSonar.Shutdown();
 Speech.Shutdown();
 Diagnostics.Shutdown();
+
+// Language codes become file names under lang/, so only plain lowercase ASCII
+// letters of 2 to 5 characters are accepted; anything else falls through to the
+// next source rather than pointing L10n at an unexpected path.
+static string ResolveLanguage(string[] args, string logPath)
+{
+    for (int i = 0; i < args.Length; i++)
+    {
+        string? code = null;
+        if (string.Equals(args[i], "--lang", StringComparison.OrdinalIgnoreCase))
+        {
+            if (i + 1 < args.Length) code = args[i + 1];
+            else continue;
+        }
+        else if (args[i].StartsWith("--lang=", StringComparison.OrdinalIgnoreCase))
+        {
+            code = args[i].Substring("--lang=".Length);
+        }
+        else continue;
+
+        if (NormalizeLanguage(code) is string fromArgs) return fromArgs;
+    }
+
+    if (NormalizeLanguage(Environment.GetEnvironmentVariable("UNSEEN_BANNER_LANG")) is string fromEnv)
+        return fromEnv;
+
+    // The translation pack registers with Modern Hooks as
+    // "Battle Brothers en Español (mod_battle_brothers_es)", so its suffix is the
+    // language the player already reads in game and needs no extra setup.
+    try
+    {
+        if (File.Exists(logPath))
+        {
+            // The game keeps log.html open for writing while it runs, so the
+            // default share mode fails; read what is there without blocking it.
+            using var stream = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var reader = new StreamReader(stream);
+            Match match = Regex.Match(
+                reader.ReadToEnd(),
+                @"\(mod_battle_brothers_([a-z]{2,5})\)",
+                RegexOptions.IgnoreCase);
+            if (match.Success && NormalizeLanguage(match.Groups[1].Value) is string fromLog)
+                return fromLog;
+        }
+    }
+    catch (Exception)
+    {
+        // A missing or unreadable log must never stop the companion; English is safe.
+    }
+
+    return L10n.DefaultLanguage;
+}
+
+static string? NormalizeLanguage(string? code)
+{
+    if (string.IsNullOrWhiteSpace(code)) return null;
+    code = code.Trim().ToLowerInvariant();
+    return Regex.IsMatch(code, @"^[a-z]{2,5}\z") ? code : null;
+}
