@@ -13749,7 +13749,7 @@
 
 			local tag = "e";
 			if (_active != null && e.getID() == _active.getID()) tag = "s";
-			else if (e.isPlayerControlled()) tag = "a";
+			else if (e.isPlayerControlled() || e.isAlliedWithPlayer()) tag = "a";
 
 			if (count > 0) text += "\n";
 			text += tag + e.getName();
